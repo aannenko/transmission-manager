@@ -55,6 +55,30 @@ internal sealed class TransmissionClientWrapperTests
         }
     }
 
+    [TestCase("torrent-added", "null")]
+    [TestCase("torrent-duplicate", "null")]
+    [TestCase(
+        "torrent-duplicate",
+        "\" \"",
+        TestName = "AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAHash_ReturnsUnexpectedResponse(torrent-duplicate, blank hash)")]
+    public async Task AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAHash_ReturnsUnexpectedResponse(
+        string argument,
+        string hashJson)
+    {
+        var (result, torrent, error) = await AddAsync(Json(
+                $$$"""{"arguments":{"{{{argument}}}":{"hashString":{{{hashJson}}},"id":1,"name":"TV Show 1"}},"result":"success"}"""))
+            .ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(TransmissionAddTorrentResult.UnexpectedResponse));
+            Assert.That(torrent, Is.Null);
+            Assert.That(
+                error,
+                Is.EqualTo("Could not add a torrent to Transmission: its response names the torrent without a hash."));
+        }
+    }
+
     [Test]
     public async Task AddTorrentUsingMagnetAsync_WhenTransmissionReportsAnError_ReturnsRequestFailedWithTheReason()
     {

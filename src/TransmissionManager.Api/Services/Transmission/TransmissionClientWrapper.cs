@@ -8,6 +8,9 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
     private const string _addUnexpectedResponseError =
         "Could not add a torrent to Transmission: its response holds neither torrent-added nor torrent-duplicate.";
 
+    private const string _addNoHashError =
+        "Could not add a torrent to Transmission: its response names the torrent without a hash.";
+
     private static readonly CompositeFormat _addRequestFailedError =
         CompositeFormat.Parse("Could not add a torrent to Transmission. {0}");
 
@@ -31,7 +34,7 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
                 .AddTorrentUsingMagnetUriAsync(magnetUri, downloadDir, cancellationToken)
                 .ConfigureAwait(false);
 
-            return transmissionResponse.Arguments switch
+            TransmissionAddTorrentOutcome outcome = transmissionResponse.Arguments switch
             {
                 { TorrentAdded: not null } =>
                     new(TransmissionAddTorrentResult.Added, transmissionResponse.Arguments.TorrentAdded, null),
@@ -39,6 +42,10 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
                     new(TransmissionAddTorrentResult.Duplicate, transmissionResponse.Arguments.TorrentDuplicate, null),
                 _ => new(TransmissionAddTorrentResult.UnexpectedResponse, null, _addUnexpectedResponseError)
             };
+
+            return outcome.Torrent is { } torrent && string.IsNullOrWhiteSpace(torrent.HashString)
+                ? new(TransmissionAddTorrentResult.UnexpectedResponse, null, _addNoHashError)
+                : outcome;
         }
         catch (HttpRequestException e)
         {
