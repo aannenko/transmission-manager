@@ -19,6 +19,8 @@ dotnet test src/TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrent
 
 CI in the form of GitHub Actions lives in `.github/workflows/`. **A push is not finished until its runs are** — watch them (`gh run watch <id> --exit-status`) and report what they said.
 
+**When a project is added, removed or renamed, or an app's dependencies change, update every list that names projects by hand: the `.slnx` files, the apps' Dockerfiles and the workflows.** A local build passes without these updates: CI tests only the two scoped solutions, so a test project missing from them never runs there, and a Dockerfile copies every project its app is built from, transitive ones included — the API reaches `TransmissionManager.Http` only through `TorrentSources` and `Transmission`.
+
 ## Architecture
 
 Deployable apps:
@@ -31,6 +33,7 @@ Shared libraries:
 - **TransmissionManager.Database** — EF Core + SQLite. Single `AppDbContext`, single `Torrent` entity, CRUD via `TorrentService`; filtered/unfiltered total counts via `TorrentCountCache` (any `TorrentService` method that changes rows or a filterable field must call `Invalidate` on its success path; see `TorrentService.<remarks>`). A torrent's magnet locator is one `SourceUri` column plus a `SourceKind` discriminator — the URI carries both *what to fetch* and *what to extract* (a `JsonPointer` source puts its RFC 6901 pointer in the fragment), so the BCL performs the split and uniqueness falls out of the single column.
 - **TransmissionManager.Transmission** — Typed HTTP client for Transmission RPC. Manages `X-Transmission-Session-Id` refresh; uses `AddStandardResilienceHandler`.
 - **TransmissionManager.TorrentSources** — Magnet-link sources, one vertical slice per kind: `WebPage/` scrapes a page with a configurable regex, `JsonPointer/` resolves an RFC 6901 pointer carried in the source URI's fragment against a streamed JSON document under a fixed memory bound (see `TorrentJsonPointerClientOptions.MaxJsonTokenBytes`). `Dto/` is shared by both slices; `Extensions/` holds only the DI wiring that spans them. Both report expected failures as `MagnetSearchOutcome`/`MagnetSearchResult` instead of throwing. Only `RetrievalFailed` is a dependency failure (424); the rest are caller errors (400 on add, 422 on refresh) — see `MagnetSearchResultExtensions.IsUnprocessableSource` for why `NotFound` sits on that side. Anti-bot challenges are deliberately **not** detected: recognising one vendor's would imply recognising every vendor's.
+- **TransmissionManager.Http** — HTTP-client behaviour that `TorrentSources` and `Transmission` must keep identical (`RemoteTextUtils`). BCL-only, and no home for domain types or validation rules.
 - **TransmissionManager.Api.Common** — Shared DTOs, validation attributes (`[Cron]`, `[MagnetRegex]`), `JsonSerializerContext` instances, endpoint constants. Referenced by both Api and Web.
 
 ## Key Conventions
@@ -49,7 +52,7 @@ Endpoints live under `Actions/{Feature}/{ActionName}/` and combine an `{Action}E
 
 ### Error messages
 
-Every failure answers with an `errors` object keyed by what is at fault rather than a prose `detail` — `EndpointProblems` builds it. A message does not repeat back the id or the body the caller just sent, though it may quote a setting to show which one it means. **Text a torrent source served must go through `RemoteTextUtils.Summarize` before it enters any message** — see that type for why. Options validators are exempt: they answer an operator at startup, not a caller.
+Every failure answers with an `errors` object keyed by what is at fault rather than a prose `detail` — `EndpointProblems` builds it. A message does not repeat back the id or the body the caller just sent, though it may quote a setting to show which one it means. **Text a server served — a torrent source, or whatever answers at Transmission's address — must go through `RemoteTextUtils.Summarize` before it enters any message a library composes, a framework exception's message included, and a status goes through `RemoteTextUtils.DescribeStatus`, which quotes its code, never its reason phrase** — see that type for why. Options validators are exempt: they answer an operator at startup, not a caller.
 
 ### Keyset pagination (GetPage endpoint)
 
@@ -65,11 +68,13 @@ Invariants:
 
 ### DI registration
 
-Each library exposes `Add{Feature}Services(IServiceCollection)` under `Extensions/`; `Program.cs` composes them. New library → new `Add{Feature}Services`.
+Each library that registers services exposes `Add{Feature}Services(IServiceCollection)` under `Extensions/`; `Program.cs` composes them. New library with services → new `Add{Feature}Services`.
 
 **Each torrent source owns its options outright.** A source's options class has no base type and binds its own `TorrentSources:{SourceKind}` subsection, so a setting two sources happen to share (`ResponseReadTimeout`, `RegexMatchTimeout`) is declared and configured once per source and tunable per source. The children are taken with `GetRequiredSection`, so a missing slice section is reported as such rather than as a handful of property failures. The cost is duplicated declarations; keep the *rationale* out of them — a fact about shared wiring belongs where that wiring is (the additive-timeout explanation lives on `ConfigureResilience`), and a slice's own doc must not describe the other slice.
 
 **Torrent source options are validated by hand-written validators, not by data annotations.** Each options class has exactly one `IValidateOptions<T>` beside it, named `Validate{OptionsClass}`, and no validation attributes at all; that validator owns the bounds and the reasons. Its checks are ordered — its `<remarks>` say why — and the options system invokes every registered validator even after an earlier failure, then merges their failures, so a dependent check cannot wait for another validator or attribute to pass. A new property is validated only if you remember, so each validator has a test class with one case per setting.
+
+**A typed HTTP client behind `AddStandardResilienceHandler` bounds its response body one of two ways.** It buffers the body inside the resilience pipeline, with a handler registered after `AddStandardResilienceHandler` (`TransmissionClient`'s `ResponseBufferingHandler`), or, when it must stream, reads the body under its own `ResponseReadTimeout` (the torrent sources). The pipeline's timeouts cover only what runs inside it, which by default ends at the response headers, and `AddStandardResilienceHandler` makes `HttpClient.Timeout` infinite, so a body read after the pipeline returns is otherwise bounded only by the caller.
 
 **Gotcha — a typed HTTP client's registered name must match what the tests configure.** `TestWebApplicationFactory` installs its fake handlers by client name, and a name nothing registered is **silently ignored**, so a mismatch sends integration tests' requests out for real instead of failing. `AddHttpClient<IFoo, Foo>()` is named **`"IFoo"`**, not `"Foo"`: pin the name with `AddHttpClient<IFoo, Foo>("Foo")`, which registers **only** `IFoo`, so every consumer must inject the interface.
 
@@ -141,7 +146,7 @@ Tool directives (`// language=regex`) and upstream's comments in vendored code (
 
 **State a shared convention once, on the type.** `UpdateTorrentByIdRequest` puts its null-is-ignored / empty-clears rule in the type's `<remarks>` and names there the one property that differs, instead of repeating the rule on every property.
 
-**Never name a type the project cannot reference.** The libraries (`Api.Common`, `Database`, `TorrentSources`, `Transmission`) declare no `ProjectReference`s — only `Api` and `Web` do — so a comment in one of them naming a type from another project (test classes included) points at something the reader cannot navigate to, and nothing catches it: `GenerateDocumentationFile` is off repo-wide, so even `<see cref>` goes unvalidated (measured). Put the cross-project statement where the reference direction actually runs — in the consuming project, in a test, or in this file. The mirrored `TorrentSourceKind` pair is the worked example: the `Database` copy documents its own storage contract, the `Api.Common` copy says nothing about the database, and their parity is asserted by a test in `Api.Tests`.
+**Never name a type the project cannot reference.** Of the libraries (`Api.Common`, `Database`, `Http`, `TorrentSources`, `Transmission`), only `TorrentSources` and `Transmission` declare a `ProjectReference`, to `Http`, and `Api` and `Web` reference the rest — so a comment in one of them naming a type from a project it does not reference (test classes included) points at something the reader cannot navigate to, and nothing catches it: `GenerateDocumentationFile` is off repo-wide, so even `<see cref>` goes unvalidated (measured). Put the cross-project statement where the reference direction actually runs — in the consuming project, in a test, or in this file. The mirrored `TorrentSourceKind` pair is the worked example: the `Database` copy documents its own storage contract, the `Api.Common` copy says nothing about the database, and their parity is asserted by a test in `Api.Tests`.
 
 **Before reporting a `.cs` or `.razor` change done**, list the comment lines you added or changed — `git diff -U0 <start> -- '*.cs' '*.razor' | Select-String '^\+\+\+ |^\+(?!\+\+ ).*?(?<!:)//|^\+\s*/\*|^\+.*(@\*|<!--)'` against the commit your task started from, and `git ls-files -o --exclude-standard -- '*.cs' '*.razor' | ForEach-Object { Select-String -LiteralPath $_ -Pattern '(?<!:)//|^\s*/\*|@\*|<!--' }` for new untracked files — and delete each line the first paragraph does not allow. In a mandated tag, remove prohibited caller/history prose without erasing its contract; use a one-line signature restatement only when nothing allowed remains.
 
