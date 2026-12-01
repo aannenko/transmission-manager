@@ -2,6 +2,7 @@
 using TransmissionManager.Api.Common.Dto.Torrents;
 using TransmissionManager.Api.Common.Dto.Transmission;
 using TransmissionManager.Api.Services.Background;
+using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Api.Services.Scheduling;
 using TransmissionManager.Api.Services.Transmission;
 using TransmissionManager.Database.Dto;
@@ -18,7 +19,8 @@ internal sealed class AddTorrentHandler(
     TransmissionClientWrapper transmissionService,
     TorrentService torrentService,
     TorrentSchedulerService schedulerService,
-    BackgroundTorrentUpdateService backgroundUpdateService)
+    BackgroundTorrentUpdateService backgroundUpdateService,
+    ITorrentMutationLock mutationLock)
 {
     public async Task<Outcome> AddTorrentAsync(AddTorrentRequest request, CancellationToken cancellationToken)
     {
@@ -40,23 +42,28 @@ internal sealed class AddTorrentHandler(
                 : OnDependencyFailed(ProblemDetailsKeys.TorrentSource, getMagnetError!);
         }
 
-        var (trmAddResult, transmissionTorrent, trmAddError) = await transmissionService
-            .AddTorrentUsingMagnetAsync(magnetUri, request.DownloadDir, cancellationToken)
-            .ConfigureAwait(false);
+        TransmissionAddResult transmissionResult;
+        TorrentAddOutcome insertOutcome;
+        using (var lease = await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var (trmAddResult, transmissionTorrent, trmAddError) = await transmissionService
+                .AddTorrentUsingMagnetAsync(lease, magnetUri, request.DownloadDir, cancellationToken)
+                .ConfigureAwait(false);
 
-        if (transmissionTorrent is null)
-            return OnDependencyFailed(ProblemDetailsKeys.Transmission, trmAddError!);
+            if (transmissionTorrent is null)
+                return OnDependencyFailed(ProblemDetailsKeys.Transmission, trmAddError!);
 
-        var transmissionResult = trmAddResult.ToTransmissionAddResult();
+            transmissionResult = trmAddResult.ToTransmissionAddResult();
 
-        var (insertResult, torrent) = await torrentService
-            .AddOneAsync(request.ToTorrentAddDto(transmissionTorrent, DateTime.UtcNow), cancellationToken)
-            .ConfigureAwait(false);
+            insertOutcome = await torrentService
+                .AddOneAsync(request.ToTorrentAddDto(transmissionTorrent, DateTime.UtcNow), cancellationToken)
+                .ConfigureAwait(false);
+        }
 
-        if (insertResult is TorrentMutationResult.NotUnique)
+        if (insertOutcome.Result is TorrentMutationResult.NotUnique)
             return OnExists(transmissionResult);
 
-        return OnAdded(torrent!, transmissionResult, request.Cron);
+        return OnAdded(insertOutcome.Torrent!, transmissionResult, request.Cron);
     }
 
     private Outcome OnAdded(Torrent torrent, TransmissionAddResult? transmissionResult, string? cron)

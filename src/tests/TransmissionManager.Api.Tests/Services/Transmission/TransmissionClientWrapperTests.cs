@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using System.Net.Sockets;
+using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Api.Services.Transmission;
 using TransmissionManager.BaseTests.HttpClient;
 using TransmissionManager.BaseTests.Options;
@@ -16,6 +17,12 @@ internal sealed class TransmissionClientWrapperTests
     private const string _connectionRefused = "Connection refused (transmission:9091)";
 
     private static readonly Uri _magnetUri = new($"magnet:?xt=urn:btih:{_hashString}");
+
+    private static readonly FakeOptionsMonitor<TransmissionClientOptions> _options = new(new()
+    {
+        BaseAddress = "http://transmission:9091",
+        RpcEndpointAddressSuffix = "/transmission/rpc",
+    });
 
     private static readonly Func<HttpRequestMessage, HttpResponseMessage> _unreachable = static _ =>
         throw new HttpRequestException(_connectionRefused, new SocketException((int)SocketError.ConnectionRefused));
@@ -165,34 +172,74 @@ internal sealed class TransmissionClientWrapperTests
         }
     }
 
+    [Test]
+    public async Task AddTorrentUsingMagnetAsync_WhenTheLeaseWasReleased_ThrowsWithoutCallingTransmission()
+    {
+        using var handler = new SequencedHttpMessageHandler();
+        using var httpClient = CreateHttpClient(handler);
+        var lease = await CreateReleasedLeaseAsync().ConfigureAwait(false);
+
+        await Assert.ThatAsync(
+            () => CreateWrapper(httpClient).AddTorrentUsingMagnetAsync(lease, _magnetUri, "/tvshows", CancellationToken.None),
+            Throws.TypeOf<ObjectDisposedException>())
+            .ConfigureAwait(false);
+
+        Assert.That(handler.CallCount, Is.Zero);
+    }
+
+    [Test]
+    public async Task RemoveTorrentAsync_WhenTheLeaseWasReleased_ThrowsWithoutCallingTransmission()
+    {
+        using var handler = new SequencedHttpMessageHandler();
+        using var httpClient = CreateHttpClient(handler);
+        var lease = await CreateReleasedLeaseAsync().ConfigureAwait(false);
+
+        await Assert.ThatAsync(
+            () => CreateWrapper(httpClient).RemoveTorrentAsync(lease, _hashString, false, CancellationToken.None),
+            Throws.TypeOf<ObjectDisposedException>())
+            .ConfigureAwait(false);
+
+        Assert.That(handler.CallCount, Is.Zero);
+    }
+
     private static Func<HttpRequestMessage, HttpResponseMessage> Json(string body) =>
         _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
 
     private static Task<TransmissionAddTorrentOutcome> AddAsync(Func<HttpRequestMessage, HttpResponseMessage> answer) =>
-        CallAsync(answer, static w => w.AddTorrentUsingMagnetAsync(_magnetUri, "/tvshows", CancellationToken.None));
+        CallAsync(
+            answer,
+            static (w, lease) => w.AddTorrentUsingMagnetAsync(lease, _magnetUri, "/tvshows", CancellationToken.None));
 
     private static Task<TransmissionGetTorrentOutcome> GetAsync(Func<HttpRequestMessage, HttpResponseMessage> answer) =>
-        CallAsync(answer, static w => w.GetTorrentAsync(_hashString, CancellationToken.None));
+        CallAsync(answer, static (w, _) => w.GetTorrentAsync(_hashString, CancellationToken.None));
 
     private static Task<TransmissionRemoveTorrentOutcome> RemoveAsync(
         Func<HttpRequestMessage, HttpResponseMessage> answer) =>
-        CallAsync(answer, static w => w.RemoveTorrentAsync(_hashString, false, CancellationToken.None));
+        CallAsync(answer, static (w, lease) => w.RemoveTorrentAsync(lease, _hashString, false, CancellationToken.None));
 
     private static async Task<TOutcome> CallAsync<TOutcome>(
         Func<HttpRequestMessage, HttpResponseMessage> answer,
-        Func<TransmissionClientWrapper, Task<TOutcome>> call)
+        Func<TransmissionClientWrapper, TorrentMutationLease, Task<TOutcome>> call)
     {
         using var handler = new SequencedHttpMessageHandler();
         handler.Enqueue(answer);
 
-        var options = new FakeOptionsMonitor<TransmissionClientOptions>(new()
-        {
-            BaseAddress = "http://transmission:9091",
-            RpcEndpointAddressSuffix = "/transmission/rpc",
-        });
+        using var httpClient = CreateHttpClient(handler);
+        using var lease = await new TorrentMutationLock().EnterAsync(CancellationToken.None).ConfigureAwait(false);
 
-        using var httpClient = new HttpClient(handler) { BaseAddress = new(options.CurrentValue.BaseAddress) };
-
-        return await call(new TransmissionClientWrapper(new TransmissionClient(options, httpClient))).ConfigureAwait(false);
+        return await call(CreateWrapper(httpClient), lease).ConfigureAwait(false);
     }
+
+    private static async Task<TorrentMutationLease> CreateReleasedLeaseAsync()
+    {
+        var lease = await new TorrentMutationLock().EnterAsync(CancellationToken.None).ConfigureAwait(false);
+        lease.Dispose();
+        return lease;
+    }
+
+    private static HttpClient CreateHttpClient(SequencedHttpMessageHandler handler) =>
+        new(handler) { BaseAddress = new(_options.CurrentValue.BaseAddress) };
+
+    private static TransmissionClientWrapper CreateWrapper(HttpClient httpClient) =>
+        new(new TransmissionClient(_options, httpClient));
 }

@@ -2,8 +2,10 @@
 using TransmissionManager.Api.Common.Dto.Torrents;
 using TransmissionManager.Api.Common.Dto.Transmission;
 using TransmissionManager.Api.Services.Background;
+using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Api.Services.Transmission;
 using TransmissionManager.Database.Dto;
+using TransmissionManager.Database.Models;
 using TransmissionManager.Database.Services;
 using GetTorrentResult = TransmissionManager.Api.Services.Transmission.TransmissionGetTorrentResult;
 using Outcome = TransmissionManager.Api.Actions.Torrents.RefreshById.RefreshTorrentByIdOutcome;
@@ -15,7 +17,8 @@ internal sealed class RefreshTorrentByIdHandler(
     IServiceProvider serviceProvider,
     TransmissionClientWrapper transmissionService,
     TorrentService torrentService,
-    BackgroundTorrentUpdateService backgroundUpdateService)
+    BackgroundTorrentUpdateService backgroundUpdateService,
+    ITorrentMutationLock mutationLock)
     : IRefreshTorrentByIdHandler
 {
     public async Task<Outcome> RefreshTorrentByIdAsync(long id, CancellationToken cancellationToken)
@@ -51,8 +54,19 @@ internal sealed class RefreshTorrentByIdHandler(
                 : OnDependencyFailed(ProblemDetailsKeys.TorrentSource, getMagnetError!);
         }
 
+        using var lease = await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false);
+
+        var current = await torrentService.FindOneByIdAsync(id, cancellationToken).ConfigureAwait(false);
+        if (current is null)
+            return OnRemoved(null);
+
+        if (HasNewTargetOrSource(torrent, current))
+            return OnConflict(null, current.Version);
+
+        torrent = current;
+
         var (addResult, transmissionTorrent, addError) = await transmissionService
-            .AddTorrentUsingMagnetAsync(magnetUri, torrent.DownloadDir, cancellationToken)
+            .AddTorrentUsingMagnetAsync(lease, magnetUri, torrent.DownloadDir, cancellationToken)
             .ConfigureAwait(false);
 
         if (transmissionTorrent is null)
@@ -90,7 +104,7 @@ internal sealed class RefreshTorrentByIdHandler(
 
             // Remove the old Transmission torrent only after the local row points at the new hash.
             var removeError = (await transmissionService
-                .RemoveTorrentAsync(torrent.HashString, false, cancellationToken)
+                .RemoveTorrentAsync(lease, torrent.HashString, false, cancellationToken)
                 .ConfigureAwait(false)).Error;
 
             torrent.HashString = torrentUpdateDto.HashString!;
@@ -195,5 +209,20 @@ internal sealed class RefreshTorrentByIdHandler(
 
         isBackgroundUpdateRequired = false;
         return newTransmissionName;
+    }
+
+    /// <remarks>
+    /// Compares what the lookup and the source fetch read, and the refresh date, which every repoint
+    /// rewrites: a change to any of these may have invalidated what was read before the lock, while
+    /// a change to the name, the schedule or the download directory cannot have.
+    /// </remarks>
+    private static bool HasNewTargetOrSource(Torrent read, Torrent current)
+    {
+        return current.HashString != read.HashString
+            || current.RefreshDate != read.RefreshDate
+            || current.SourceUri != read.SourceUri
+            || current.SourceKind != read.SourceKind
+            || current.MagnetRegexPattern != read.MagnetRegexPattern
+            || current.JsonValueFormat != read.JsonValueFormat;
     }
 }

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Api.Services.Logging;
 using TransmissionManager.Database.Dto;
 using TransmissionManager.Database.Services;
@@ -10,7 +11,8 @@ namespace TransmissionManager.Api.Services.Background;
 internal sealed class BackgroundTorrentUpdateService(
     IServiceScopeFactory serviceScopeFactory,
     Log<BackgroundTorrentUpdateService> log,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ITorrentMutationLock mutationLock)
 {
     private static readonly TransmissionTorrentGetRequestFields[] _getNameOnlyFieldsArray =
         [TransmissionTorrentGetRequestFields.Name];
@@ -98,9 +100,13 @@ internal sealed class BackgroundTorrentUpdateService(
                 const int maxConcurrencyRetries = 3;
                 for (var concurrencyRetry = 0; concurrencyRetry < maxConcurrencyRetries; concurrencyRetry++)
                 {
-                    var outcome = await torrentService
-                        .UpdateOneAsync(id, version, dto, cancellationToken)
-                        .ConfigureAwait(false);
+                    TorrentMutationOutcome outcome;
+                    using (await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        outcome = await torrentService
+                            .UpdateOneAsync(id, version, dto, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
 
                     if (outcome.Result is TorrentMutationResult.Success or TorrentMutationResult.NotFound)
                         return;
