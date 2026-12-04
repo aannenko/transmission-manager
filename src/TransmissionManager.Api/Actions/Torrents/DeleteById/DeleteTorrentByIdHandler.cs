@@ -23,9 +23,9 @@ internal sealed class DeleteTorrentByIdHandler(
         CancellationToken cancellationToken)
     {
         DeleteTorrentByIdOutcome outcome;
-        using (var lease = await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
+        using (await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
         {
-            outcome = await TryDeleteAsync(lease, id, version, deleteType, cancellationToken).ConfigureAwait(false);
+            outcome = await TryDeleteAsync(id, version, deleteType, cancellationToken).ConfigureAwait(false);
         }
 
         if (outcome.Result is Result.Deleted)
@@ -35,7 +35,6 @@ internal sealed class DeleteTorrentByIdHandler(
     }
 
     private async Task<DeleteTorrentByIdOutcome> TryDeleteAsync(
-        TorrentMutationLease lease,
         long id,
         long version,
         DeleteTorrentByIdType deleteType,
@@ -53,7 +52,7 @@ internal sealed class DeleteTorrentByIdHandler(
 
         var deleteData = deleteType is DeleteTorrentByIdType.LocalAndTransmissionAndData;
         var (trmRemoveResult, trmRemoveError) = await transmissionService
-            .RemoveTorrentAsync(lease, torrent.HashString, deleteData, cancellationToken)
+            .RemoveTorrentAsync(torrent.HashString, deleteData, cancellationToken)
             .ConfigureAwait(false);
 
         if (trmRemoveResult is not RemoveTorrentResult.Removed)

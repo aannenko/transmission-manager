@@ -44,10 +44,10 @@ internal sealed class AddTorrentHandler(
 
         TransmissionAddResult transmissionResult;
         TorrentAddOutcome insertOutcome;
-        using (var lease = await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
+        using (await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
         {
             var (trmAddResult, transmissionTorrent, trmAddError) = await transmissionService
-                .AddTorrentUsingMagnetAsync(lease, magnetUri, request.DownloadDir, cancellationToken)
+                .AddTorrentUsingMagnetAsync(magnetUri, request.DownloadDir, cancellationToken)
                 .ConfigureAwait(false);
 
             if (transmissionTorrent is null)

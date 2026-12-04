@@ -6,22 +6,9 @@ internal sealed class TorrentMutationLock : ITorrentMutationLock
 {
     private readonly SemaphoreSlim _semaphore = new(1, 1);
 
-    private TorrentMutationLease? _holder;
-
-    public async ValueTask<TorrentMutationLease> EnterAsync(CancellationToken cancellationToken)
+    public async ValueTask<SemaphoreSlimHandle> EnterAsync(CancellationToken cancellationToken)
     {
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        var lease = new TorrentMutationLease(this);
-        Volatile.Write(ref _holder, lease);
-        return lease;
-    }
-
-    public bool IsHeldBy(TorrentMutationLease lease) => Volatile.Read(ref _holder) == lease;
-
-    public void Release(TorrentMutationLease lease)
-    {
-        if (Interlocked.CompareExchange(ref _holder, null, lease) == lease)
-            _ = _semaphore.Release();
+        return new(_semaphore);
     }
 }

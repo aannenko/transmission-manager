@@ -54,7 +54,7 @@ internal sealed class RefreshTorrentByIdHandler(
                 : OnDependencyFailed(ProblemDetailsKeys.TorrentSource, getMagnetError!);
         }
 
-        using var lease = await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false);
+        using var handle = await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false);
 
         var current = await torrentService.FindOneByIdAsync(id, cancellationToken).ConfigureAwait(false);
         if (current is null)
@@ -66,7 +66,7 @@ internal sealed class RefreshTorrentByIdHandler(
         torrent = current;
 
         var (addResult, transmissionTorrent, addError) = await transmissionService
-            .AddTorrentUsingMagnetAsync(lease, magnetUri, torrent.DownloadDir, cancellationToken)
+            .AddTorrentUsingMagnetAsync(magnetUri, torrent.DownloadDir, cancellationToken)
             .ConfigureAwait(false);
 
         if (transmissionTorrent is null)
@@ -104,7 +104,7 @@ internal sealed class RefreshTorrentByIdHandler(
 
             // Remove the old Transmission torrent only after the local row points at the new hash.
             var removeError = (await transmissionService
-                .RemoveTorrentAsync(lease, torrent.HashString, false, cancellationToken)
+                .RemoveTorrentAsync(torrent.HashString, false, cancellationToken)
                 .ConfigureAwait(false)).Error;
 
             torrent.HashString = torrentUpdateDto.HashString!;

@@ -102,7 +102,7 @@ Prefer extracting stateful or self-contained logic into dedicated classes (handl
 
 `Torrent.Version` (`long`) is the optimistic-concurrency token. `TorrentService.UpdateOneAsync` and `DeleteOneAsync` take a **required** `version` and return `TorrentMutationOutcome`; `TorrentMutationResult` documents which results carry `CurrentVersion` and which a caller can retry. `[ConcurrencyCheck]` on `Version` is defence-in-depth for any future code that mutates via the EF change tracker.
 
-**OCC guards rows; `ITorrentMutationLock` orders this process's writes across both systems.** Every catalog or Transmission write a request or background task makes holds it, and an operation whose writes span both holds it once across all of them, re-reading inside it the row it acts on; torrent sources and `torrent-get` stay outside it, and it is never taken inside a database transaction. `TransmissionClientWrapper`'s add and remove demand its lease, but `TorrentService` cannot, so a new catalog write must take it unprompted. Its remarks give the rest of the contract.
+**OCC guards rows; `ITorrentMutationLock` orders this process's writes across both systems.** Every catalog or Transmission write a request or background task makes holds it, and an operation whose writes span both holds it once across all of them, re-reading inside it the row it acts on; torrent sources and `torrent-get` stay outside it, and it is never taken inside a database transaction. Neither `TransmissionClientWrapper` nor `TorrentService` checks that it is held, so a new write must take it unprompted. Its remarks give the rest of the contract.
 
 ### Compiled EF Core model
 

@@ -488,6 +488,56 @@ internal sealed class TorrentMutationInterleavingTests
     }
 
     [Test]
+    public async Task UpdateTorrentByIdAsync_WhileWritingTheRow_HoldsTheLock()
+    {
+        var host = CreateHostWithTorrentA(_magnetA);
+        await using var hostAwaiter = host.ConfigureAwait(false);
+        var rowUpdate = host.Sql.PauseOn("UPDATE");
+
+        var update = host.Start(static client => client.PatchAsJsonAsync(
+            $"{_torrentAddress}?version=1",
+            new UpdateTorrentByIdRequest { DownloadDir = "/movies" }));
+
+        await InterleavingTestHost.WithinGuard(rowUpdate.Reached).ConfigureAwait(false);
+        var isFree = await host.MutationLock.IsFreeAsync().ConfigureAwait(false);
+        rowUpdate.Release();
+
+        using var updateResponse = await InterleavingTestHost.WithinGuard(update).ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(isFree, Is.False);
+            Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+    }
+
+    [Test]
+    public async Task UpdateTorrentNameAsync_WhileWritingTheRow_HoldsTheLock()
+    {
+        var host = new InterleavingTestHost([CreateTorrent(_hashA, _hashA)], (_hashA, "Show A"));
+        await using var hostAwaiter = host.ConfigureAwait(false);
+        var rowUpdate = host.Sql.PauseOn("UPDATE");
+
+        var nameUpdate = host.Track(host.Services
+            .GetRequiredService<BackgroundTorrentUpdateService>()
+            .UpdateTorrentNameAsync(1, _hashA, _hashA, 1));
+
+        host.Time.Advance(TimeSpan.FromSeconds(1));
+        await InterleavingTestHost.WithinGuard(rowUpdate.Reached).ConfigureAwait(false);
+        var isFree = await host.MutationLock.IsFreeAsync().ConfigureAwait(false);
+        rowUpdate.Release();
+
+        await InterleavingTestHost.WithinGuard(nameUpdate).ConfigureAwait(false);
+        var torrent = await host.Client.GetFromJsonAsync<TorrentDto>(_torrentAddress).ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(isFree, Is.False);
+            Assert.That(torrent?.Name, Is.EqualTo("Show A"));
+        }
+    }
+
+    [Test]
     public async Task GetRequiredService_WhenTheMutationLockIsResolvedInTwoScopes_ReturnsOneInstance()
     {
         var factory = new TestWebApplicationFactory<Program>([], null, null);

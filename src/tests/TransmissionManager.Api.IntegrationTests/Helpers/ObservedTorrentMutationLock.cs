@@ -10,7 +10,7 @@ internal sealed class ObservedTorrentMutationLock : ITorrentMutationLock
     /// <summary>Completes once a caller has had to wait for the lock.</summary>
     public Task Contended => _contended.Task;
 
-    public ValueTask<TorrentMutationLease> EnterAsync(CancellationToken cancellationToken)
+    public ValueTask<SemaphoreSlimHandle> EnterAsync(CancellationToken cancellationToken)
     {
         var entering = _lock.EnterAsync(cancellationToken);
         if (!entering.IsCompleted)

@@ -1,5 +1,4 @@
 ﻿using System.Text;
-using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Transmission.Services;
 
 namespace TransmissionManager.Api.Services.Transmission;
@@ -22,14 +21,10 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
         CompositeFormat.Parse("Could not remove a torrent with hash '{0}' from Transmission. {1}");
 
     public async Task<TransmissionAddTorrentOutcome> AddTorrentUsingMagnetAsync(
-        TorrentMutationLease lease,
         Uri magnetUri,
         string downloadDir,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(lease);
-        lease.ThrowIfReleased();
-
         try
         {
             var transmissionResponse = await transmissionClient
@@ -80,14 +75,10 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
     }
 
     public async Task<TransmissionRemoveTorrentOutcome> RemoveTorrentAsync(
-        TorrentMutationLease lease,
         string hashString,
         bool deleteData,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(lease);
-        lease.ThrowIfReleased();
-
         try
         {
             _ = await transmissionClient
