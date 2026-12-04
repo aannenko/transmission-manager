@@ -18,7 +18,8 @@ internal sealed class TestWebApplicationFactory<TProgram>(
     Torrent[] initialTorrents,
     IReadOnlyDictionary<TestRequest, TestResponse>? sourceRequestResponseMap,
     IReadOnlyDictionary<TestRequest, TestResponse>? transmissionRequestResponseMap,
-    Func<TorrentService, CancellationToken, Task>? transmissionAddMutation = null)
+    Func<TorrentService, CancellationToken, Task>? transmissionAddMutation = null,
+    Action<IServiceCollection>? configureServices = null)
     : WebApplicationFactory<TProgram> where TProgram : class
 {
     private static readonly Dictionary<TestRequest, TestResponse> _emptyRequestResponseMap = [];
@@ -77,6 +78,9 @@ internal sealed class TestWebApplicationFactory<TProgram>(
                             builder.Services,
                             transmissionAddMutation));
             });
+
+            // Last, so that a primary handler it installs replaces the fakes above.
+            configureServices?.Invoke(services);
         });
     }
 

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using System.Net;
 using TransmissionManager.Api.Services.Background;
+using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Api.Services.Logging;
 using TransmissionManager.Api.Tests.Helpers;
 using TransmissionManager.BaseTests.HttpClient;
@@ -259,7 +260,11 @@ internal sealed class BackgroundTorrentUpdateServiceTests
     private BackgroundTorrentUpdateService CreateService()
     {
         var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();
-        return new BackgroundTorrentUpdateService(scopeFactory, new Log<BackgroundTorrentUpdateService>(_logger), _time);
+        return new BackgroundTorrentUpdateService(
+            scopeFactory,
+            new Log<BackgroundTorrentUpdateService>(_logger),
+            _time,
+            new TorrentMutationLock());
     }
 
     private async Task<Torrent> SeedTorrentAsync(string name)

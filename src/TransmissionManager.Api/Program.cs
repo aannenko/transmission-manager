@@ -7,6 +7,7 @@ using TransmissionManager.Api.Extensions;
 using TransmissionManager.Api.Middleware;
 using TransmissionManager.Api.Serialization;
 using TransmissionManager.Api.Services.Background;
+using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Api.Services.Development;
 using TransmissionManager.Api.Services.Logging;
 using TransmissionManager.Api.Services.Scheduling;
@@ -44,6 +45,7 @@ builder.Services.AddTransmissionServices(builder.Configuration);
 builder.Services.AddSingleton<TorrentSchedulerService>();
 builder.Services.AddTransient<StartupTorrentSchedulerService>();
 
+builder.Services.AddSingleton<ITorrentMutationLock, TorrentMutationLock>();
 builder.Services.AddTransient<TransmissionClientWrapper>();
 builder.Services.AddSingleton<BackgroundTorrentUpdateService>();
 
