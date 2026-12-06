@@ -22,58 +22,44 @@ internal sealed class DeleteTorrentByIdHandler(
         DeleteTorrentByIdType deleteType,
         CancellationToken cancellationToken)
     {
-        DeleteTorrentByIdOutcome outcome;
+        TorrentMutationOutcome result;
         using (await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
         {
-            outcome = await TryDeleteAsync(id, version, deleteType, cancellationToken).ConfigureAwait(false);
+            if (deleteType is not DeleteTorrentByIdType.Local)
+            {
+                var torrent = await torrentService.FindOneByIdAsync(id, cancellationToken).ConfigureAwait(false);
+                if (torrent is null)
+                    return OnNotFound();
+
+                if (torrent.Version != version)
+                    return OnConflict(torrent.Version);
+
+                var deleteData = deleteType is DeleteTorrentByIdType.LocalAndTransmissionAndData;
+                var (trmRemoveResult, trmRemoveError) = await transmissionService
+                    .RemoveTorrentAsync(torrent.HashString, deleteData, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (trmRemoveResult is not RemoveTorrentResult.Removed)
+                    return OnDependencyFailed(trmRemoveError!);
+            }
+
+            result = await torrentService.DeleteOneAsync(id, version, cancellationToken).ConfigureAwait(false);
         }
 
-        if (outcome.Result is Result.Deleted)
-            _ = scheduler.TryUnscheduleTorrentRefresh(id);
-
-        return outcome;
-    }
-
-    private async Task<DeleteTorrentByIdOutcome> TryDeleteAsync(
-        long id,
-        long version,
-        DeleteTorrentByIdType deleteType,
-        CancellationToken cancellationToken)
-    {
-        if (deleteType is DeleteTorrentByIdType.Local)
-            return await RemoveLocal(id, version, cancellationToken).ConfigureAwait(false);
-
-        var torrent = await torrentService.FindOneByIdAsync(id, cancellationToken).ConfigureAwait(false);
-        if (torrent is null)
-            return OnNotFound();
-
-        if (torrent.Version != version)
-            return OnConflict(torrent.Version);
-
-        var deleteData = deleteType is DeleteTorrentByIdType.LocalAndTransmissionAndData;
-        var (trmRemoveResult, trmRemoveError) = await transmissionService
-            .RemoveTorrentAsync(torrent.HashString, deleteData, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (trmRemoveResult is not RemoveTorrentResult.Removed)
-            return OnDependencyFailed(trmRemoveError!);
-
-        return await RemoveLocal(id, version, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<DeleteTorrentByIdOutcome> RemoveLocal(long id, long version, CancellationToken cancellationToken)
-    {
-        var result = await torrentService.DeleteOneAsync(id, version, cancellationToken).ConfigureAwait(false);
         return result.Result switch
         {
-            TorrentMutationResult.Success => OnRemoved(),
+            TorrentMutationResult.Success => OnRemoved(id),
             TorrentMutationResult.NotFound => OnNotFound(),
             TorrentMutationResult.VersionConflict => OnConflict(result.CurrentVersion!.Value),
             _ => throw new InvalidOperationException($"Unexpected {nameof(TorrentMutationResult)}: {result}")
         };
     }
 
-    private static DeleteTorrentByIdOutcome OnRemoved() => new(Result.Deleted, null, []);
+    private DeleteTorrentByIdOutcome OnRemoved(long id)
+    {
+        _ = scheduler.TryUnscheduleTorrentRefresh(id);
+        return new(Result.Deleted, null, []);
+    }
 
     private static DeleteTorrentByIdOutcome OnNotFound() =>
         new(Result.NotFound, null, [new(ProblemDetailsKeys.Id, [EndpointMessages.NoSuchTorrent])]);
