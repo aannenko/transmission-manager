@@ -170,7 +170,7 @@ Static classes that are *not* extension classes (e.g. constants holders like `Pa
 
 **Mirrored API ↔ DB enums.** When an API enum has a DB counterpart (e.g. `GetTorrentPageOrder` ↔ `TorrentOrder`, `GetTorrentPageDirection` ↔ `PaginationDirection`), the API gets the specific name (`Get{Action}{Concept}`) and the DB gets a reusable generic name. That split applies only when the API name is action-scoped; a concept that reads the same on both sides keeps **one name in two namespaces** (`TorrentSourceKind`), disambiguated at use sites with a `DbSourceKind` / `ApiSourceKind` alias. Cross-project value/name parity is asserted by mapping tests in `TransmissionManager.Api.Tests` (`GetTorrentPageOrderMappingTests` / `GetTorrentPageDirectionMappingTests` / `TorrentSourceKindMappingTests`). The API↔DB cast (`(DbEnum)apiEnum`) is then a one-liner. An enum that is **persisted** (`TorrentSourceKind`) additionally treats its numeric values as a storage contract — renaming a member is safe, reassigning its value silently reinterprets every stored row, so the values are pinned by their own test.
 
-**Stage an interleaving of concurrent operations with `InterleavingTestHost`, never with delays.** It pauses a chosen Transmission call, source fetch or SQL statement and reports when a caller has to wait for `ITorrentMutationLock`.
+**Stage an interleaving of concurrent operations in `TorrentMutationInterleavingTests`, never with delays.** Its host pauses a chosen Transmission call, source fetch or SQL statement and reports when a caller has to wait for `ITorrentMutationLock`.
 
 ### Docker
 
