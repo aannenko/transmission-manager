@@ -402,9 +402,10 @@ internal sealed class TorrentMutationInterleavingTests
         var poll = host.PauseAt($"torrent-get {_hashA}");
 
         var nameUpdate = host.StartNameUpdate();
+        var isFreeBeforePoll = host.IsLockFree();
         host.Time.Advance(TimeSpan.FromSeconds(1));
         await poll.Reached.ConfigureAwait(false);
-        var isFree = host.IsLockFree();
+        var isFreeDuringPoll = host.IsLockFree();
         poll.Release();
 
         await nameUpdate.ConfigureAwait(false);
@@ -412,7 +413,8 @@ internal sealed class TorrentMutationInterleavingTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(isFree, Is.True);
+            Assert.That(isFreeBeforePoll, Is.True);
+            Assert.That(isFreeDuringPoll, Is.True);
             Assert.That(torrent?.Name, Is.EqualTo("Show A"));
         }
     }
@@ -513,7 +515,9 @@ internal sealed class TorrentMutationInterleavingTests
     /// </remarks>
     private sealed class InterleavingTestHost : ITorrentMutationLock, IDbCommandInterceptor, IAsyncDisposable
     {
+#pragma warning disable CA2213 // Disposable fields should be disposed - DisposeAsync disposes it inside Task.Run, which the analyzer does not follow
         private readonly TestWebApplicationFactory<Program> _factory;
+#pragma warning restore CA2213
         private readonly IServiceProvider _services;
         private readonly TorrentMutationLock _lock = new();
         private readonly TaskCompletionSource _contended = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -590,10 +594,13 @@ internal sealed class TorrentMutationInterleavingTests
 
             var operations = Task.WhenAll(_operations);
             await operations.WaitAsync(_guard).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            var disposal = _factory.DisposeAsync().AsTask();
+            var drained = operations.IsCompleted;
+
+            // The factory's disposal ends in a blocking Host.Dispose, so it starts off this thread to stay guarded.
+            var disposal = Task.Run(() => _factory.DisposeAsync().AsTask());
             await disposal.WaitAsync(_guard).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-            if (!operations.IsCompleted || !disposal.IsCompletedSuccessfully)
+            if (!drained || !disposal.IsCompletedSuccessfully)
                 Assert.Warn("The test host did not stop cleanly.");
         }
 
