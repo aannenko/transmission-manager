@@ -45,9 +45,9 @@ internal enum RefreshTorrentByIdResult
     /// </summary>
     /// <remarks>
     /// The new magnet is in Transmission and the previous torrent was left in place, because the
-    /// local row could not be repointed at it. Surfaced as-is for the user to resolve: every later
-    /// refresh of the row, scheduled ones included, ends here until its source serves another magnet,
-    /// the other row moves to another hash, or one of the two rows is deleted.
+    /// local row could not be repointed at it. Surfaced as-is for the user to resolve: a later refresh,
+    /// scheduled ones included, conflicts again whenever the row's source still resolves to a hash
+    /// another row holds and the row's own torrent is still in Transmission.
     /// </remarks>
     Exists,
 

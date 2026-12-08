@@ -204,6 +204,7 @@ internal sealed class TorrentMutationInterleavingTests
         var host = new InterleavingTestHost(
             [CreateTorrent(_hashA, "Show A"), adoptingTorrent],
             (_hashA, "Show A"),
+            (_hashB, "Show B"),
             (_hashZ, "Show Z"));
 
         await using var hostAwaiter = host.ConfigureAwait(false);
@@ -220,6 +221,10 @@ internal sealed class TorrentMutationInterleavingTests
         removal.Release();
         using var releasingResponse = await releasing.ConfigureAwait(false);
         using var adoptingResponse = await adopting.ConfigureAwait(false);
+        var released = await releasingResponse.Content
+            .ReadFromJsonAsync<RefreshTorrentByIdResponse>()
+            .ConfigureAwait(false);
+
         var adopted = await adoptingResponse.Content
             .ReadFromJsonAsync<RefreshTorrentByIdResponse>()
             .ConfigureAwait(false);
@@ -227,6 +232,8 @@ internal sealed class TorrentMutationInterleavingTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(releasingResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(released?.TorrentDto.HashString, Is.EqualTo(_hashB));
+            Assert.That(released?.TransmissionResult, Is.EqualTo(TransmissionAddResult.Duplicate));
             Assert.That(adoptingResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(adopted?.TorrentDto.HashString, Is.EqualTo(_hashA));
             Assert.That(adopted?.TransmissionResult, Is.EqualTo(TransmissionAddResult.Added));
@@ -236,6 +243,35 @@ internal sealed class TorrentMutationInterleavingTests
             Assert.That(host.Transmission.Holds(_hashA), Is.True);
             Assert.That(host.Transmission.Holds(_hashB), Is.True);
             Assert.That(host.Transmission.Holds(_hashZ), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task RefreshTorrentByIdAsync_WhenTheSourceServesAHashAnotherTorrentHolds_ReturnsConflictWithoutRemovingEitherTorrent()
+    {
+        var holdingTorrent = CreateTorrent(_hashB, "Show B");
+        holdingTorrent.SourceUri = _pageB;
+        var host = new InterleavingTestHost(
+            [CreateTorrent(_hashA, "Show A"), holdingTorrent],
+            (_hashA, "Show A"),
+            (_hashB, "Show B"));
+
+        await using var hostAwaiter = host.ConfigureAwait(false);
+        host.Serve(_pageA, _magnetB);
+
+        using var response = await host.StartRefresh(1).ConfigureAwait(false);
+        var problem = await ReadProblemAsync(response).ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(problem.Errors["torrent"], Is.EqualTo(["A torrent with the same URI or hash already exists."]));
+            Assert.That(
+                host.Transmission.Calls.Where(static call => call.Method == "torrent-add").Select(static call => call.Target),
+                Is.EqualTo([_magnetB]));
+            Assert.That(host.Transmission.Calls, Has.None.Matches<TransmissionCall>(static call => call.Method == "torrent-remove"));
+            Assert.That(host.Transmission.Holds(_hashA), Is.True);
+            Assert.That(host.Transmission.Holds(_hashB), Is.True);
         }
     }
 

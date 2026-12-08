@@ -19,7 +19,7 @@ internal enum TransmissionAddTorrentResult
 
     /// <summary>
     /// Transmission reported success without naming the torrent as added or as a duplicate, or named it
-    /// without a hash.
+    /// without a valid hash.
     /// </summary>
     UnexpectedResponse,
 }

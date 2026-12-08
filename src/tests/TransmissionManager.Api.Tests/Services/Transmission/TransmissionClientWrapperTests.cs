@@ -60,8 +60,14 @@ internal sealed class TransmissionClientWrapperTests
     [TestCase(
         "torrent-duplicate",
         "\" \"",
-        TestName = "AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAHash_ReturnsUnexpectedResponse(torrent-duplicate, blank hash)")]
-    public async Task AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAHash_ReturnsUnexpectedResponse(
+        TestName = "AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAValidHash_ReturnsUnexpectedResponse(torrent-duplicate, blank hash)")]
+    [TestCase(
+        "torrent-duplicate",
+        "\"0bda511316a069e86dd8ee8a3610475d2013a7fa \"",
+        TestName = "AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAValidHash_ReturnsUnexpectedResponse(torrent-duplicate, hash then space)")]
+    [TestCase("torrent-duplicate", "\"0bda511316a069e86dd8ee8a3610475d2013a7f\"")]
+    [TestCase("torrent-added", "\"0bda511316a069e86dd8ee8a3610475d2013a7fg\"")]
+    public async Task AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAValidHash_ReturnsUnexpectedResponse(
         string argument,
         string hashJson)
     {
@@ -75,7 +81,7 @@ internal sealed class TransmissionClientWrapperTests
             Assert.That(torrent, Is.Null);
             Assert.That(
                 error,
-                Is.EqualTo("Could not add a torrent to Transmission: its response names the torrent without a hash."));
+                Is.EqualTo("Could not add a torrent to Transmission: its response names the torrent without a valid hash."));
         }
     }
 

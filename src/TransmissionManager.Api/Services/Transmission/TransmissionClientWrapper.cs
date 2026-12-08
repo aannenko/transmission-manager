@@ -1,15 +1,20 @@
-﻿using System.Text;
+﻿using System.Buffers;
+using System.Text;
 using TransmissionManager.Transmission.Services;
 
 namespace TransmissionManager.Api.Services.Transmission;
 
 internal sealed class TransmissionClientWrapper(TransmissionClient transmissionClient)
 {
+    private const int _infoHashLength = 40;
+
     private const string _addUnexpectedResponseError =
         "Could not add a torrent to Transmission: its response holds neither torrent-added nor torrent-duplicate.";
 
-    private const string _addNoHashError =
-        "Could not add a torrent to Transmission: its response names the torrent without a hash.";
+    private const string _addInvalidHashError =
+        "Could not add a torrent to Transmission: its response names the torrent without a valid hash.";
+
+    private static readonly SearchValues<char> _hexDigits = SearchValues.Create("0123456789ABCDEFabcdef");
 
     private static readonly CompositeFormat _addRequestFailedError =
         CompositeFormat.Parse("Could not add a torrent to Transmission. {0}");
@@ -43,8 +48,8 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
                 _ => new(TransmissionAddTorrentResult.UnexpectedResponse, null, _addUnexpectedResponseError)
             };
 
-            return outcome.Torrent is { } torrent && string.IsNullOrWhiteSpace(torrent.HashString)
-                ? new(TransmissionAddTorrentResult.UnexpectedResponse, null, _addNoHashError)
+            return outcome.Torrent is { } torrent && !IsInfoHash(torrent.HashString)
+                ? new(TransmissionAddTorrentResult.UnexpectedResponse, null, _addInvalidHashError)
                 : outcome;
         }
         catch (HttpRequestException e)
@@ -101,4 +106,7 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
                 string.Format(null, _removeRequestFailedError, hashString, e.Message));
         }
     }
+
+    private static bool IsInfoHash(string? hashString) =>
+        hashString is { Length: _infoHashLength } && !hashString.AsSpan().ContainsAnyExcept(_hexDigits);
 }

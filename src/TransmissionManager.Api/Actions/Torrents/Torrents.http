@@ -55,9 +55,9 @@ Content-Type: application/json
 # either way the torrent switches to the magnet's hash if that differs, which raises its version
 # Switching to a torrent Transmission already had moves no files: it stays where Transmission keeps it,
 # and the torrent here keeps its own downloadDir
-# A 409 blaming "torrent" means another torrent here already holds that hash; every refresh, scheduled ones included,
-# answers so until this torrent's source serves another magnet, the other torrent moves to another hash,
-# or one of the two is removed from Transmission Manager
+# A 409 blaming "torrent" means another torrent here already holds that hash; a later refresh, scheduled ones included,
+# conflicts again whenever this torrent's source still resolves to a hash another torrent here holds
+# and this torrent is still in Transmission
 POST {{TransmissionManager_Web_HostAddress}}/1
 Content-Type: application/json
 
@@ -95,6 +95,7 @@ DELETE {{TransmissionManager_Web_HostAddress}}/1?version=2
 ###
 
 # Remove a torrent from Transmission Manager by id, also remove it from Transmission and delete the data
+# The data is deleted wherever Transmission keeps the torrent, which may not be the torrent's downloadDir here
 DELETE {{TransmissionManager_Web_HostAddress}}/2?version=2&deleteType=LocalAndTransmissionAndData
 
 ###
