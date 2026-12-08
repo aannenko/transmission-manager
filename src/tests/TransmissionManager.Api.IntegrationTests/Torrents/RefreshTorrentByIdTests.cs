@@ -965,6 +965,14 @@ internal sealed class RefreshTorrentByIdTests
         };
 
         TorrentAssertions.AssertEqual(result.TorrentDto, expected, TimeSpan.FromSeconds(1));
+
+        using var storedResponse = await _client
+            .GetAsync($"{EndpointAddresses.Torrents}/{index + 1}")
+            .ConfigureAwait(false);
+
+        var stored = await storedResponse.Content.ReadFromJsonAsync<TorrentDto>().ConfigureAwait(false);
+
+        TorrentAssertions.AssertEqual(stored, expected, TimeSpan.FromSeconds(1));
     }
 
     [Test]

@@ -28,9 +28,11 @@ internal sealed class TorrentMutationInterleavingTests
 {
     private const string _hashA = "1f0c9d1e2a3b4c5d6e7f8091a2b3c4d5e6f70812";
     private const string _hashB = "2e1d0c9b8a7f6e5d4c3b2a1908f7e6d5c4b3a291";
+    private const string _hashZ = "3d2c1b0a9f8e7d6c5b4a3928170f6e5d4c3b2a19";
     private const string _magnetA = $"magnet:?xt=urn:btih:{_hashA}&dn=Show+A";
     private const string _magnetB = $"magnet:?xt=urn:btih:{_hashB}&dn=Show+B";
     private const string _pageA = "https://torrenttracker.com/forum/viewtopic.php?t=2000001";
+    private const string _pageB = "https://torrenttracker.com/forum/viewtopic.php?t=2000002";
     private const string _pageC = "https://torrenttracker.com/forum/viewtopic.php?t=2000003";
 
     private static readonly string _torrentAddress = $"{EndpointAddresses.Torrents}/1";
@@ -191,6 +193,49 @@ internal sealed class TorrentMutationInterleavingTests
             Assert.That(refreshResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(host.Transmission.Holds(_hashA), Is.False);
             Assert.That(host.Transmission.Holds(_hashB), Is.True);
+        }
+    }
+
+    [Test]
+    public async Task RefreshTorrentByIdAsync_WhenAnotherRefreshIsReleasingTheHashItsSourceServes_WaitsAndAddsTheTorrentBack()
+    {
+        var adoptingTorrent = CreateTorrent(_hashZ, "Show Z");
+        adoptingTorrent.SourceUri = _pageB;
+        var host = new InterleavingTestHost(
+            [CreateTorrent(_hashA, "Show A"), adoptingTorrent],
+            (_hashA, "Show A"),
+            (_hashZ, "Show Z"));
+
+        await using var hostAwaiter = host.ConfigureAwait(false);
+        host.Serve(_pageA, _magnetB);
+        host.Serve(_pageB, _magnetA);
+        var removal = host.PauseAt($"torrent-remove {_hashA}");
+
+        var releasing = host.StartRefresh(1);
+        await removal.Reached.ConfigureAwait(false);
+
+        var adopting = host.StartRefresh(2);
+        await host.ExpectContentionAsync(adopting).ConfigureAwait(false);
+
+        removal.Release();
+        using var releasingResponse = await releasing.ConfigureAwait(false);
+        using var adoptingResponse = await adopting.ConfigureAwait(false);
+        var adopted = await adoptingResponse.Content
+            .ReadFromJsonAsync<RefreshTorrentByIdResponse>()
+            .ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(releasingResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(adoptingResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(adopted?.TorrentDto.HashString, Is.EqualTo(_hashA));
+            Assert.That(adopted?.TransmissionResult, Is.EqualTo(TransmissionAddResult.Added));
+            Assert.That(
+                host.Transmission.Calls.Where(static call => call.Method == "torrent-remove").Select(static call => call.Target),
+                Is.EqualTo([_hashA, _hashZ]));
+            Assert.That(host.Transmission.Holds(_hashA), Is.True);
+            Assert.That(host.Transmission.Holds(_hashB), Is.True);
+            Assert.That(host.Transmission.Holds(_hashZ), Is.False);
         }
     }
 
@@ -549,7 +594,8 @@ internal sealed class TorrentMutationInterleavingTests
         /// </summary>
         public Pause PauseAt(string checkpoint) => _pauses.GetOrAdd(checkpoint, static _ => new());
 
-        public Task<HttpResponseMessage> StartRefresh() => Track(Client.PostAsync(_torrentAddress, null));
+        public Task<HttpResponseMessage> StartRefresh(long id = 1) =>
+            Track(Client.PostAsync($"{EndpointAddresses.Torrents}/{id}", null));
 
         public Task<HttpResponseMessage> StartDelete(
             DeleteTorrentByIdType deleteType,

@@ -7,7 +7,9 @@ internal enum RefreshTorrentByIdResult
     /// </summary>
     /// <remarks>
     /// Covers a magnet Transmission added and one it already had alike: either way, the row was
-    /// repointed if and only if Transmission reported a hash other than the stored one.
+    /// repointed if and only if Transmission reported a hash other than the stored one. Repointing at
+    /// a torrent Transmission already had moves no files: the torrent stays where Transmission keeps
+    /// it, and the row keeps its own download directory.
     /// </remarks>
     Refreshed,
 
@@ -43,7 +45,9 @@ internal enum RefreshTorrentByIdResult
     /// </summary>
     /// <remarks>
     /// The new magnet is in Transmission and the previous torrent was left in place, because the
-    /// local row could not be repointed at it. Surfaced as-is for the user to resolve.
+    /// local row could not be repointed at it. Surfaced as-is for the user to resolve: every later
+    /// refresh of the row, scheduled ones included, ends here until its source serves another magnet,
+    /// the other row moves to another hash, or one of the two rows is deleted.
     /// </remarks>
     Exists,
 
