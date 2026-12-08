@@ -17,6 +17,7 @@ using TransmissionManager.Api.Services.Background;
 using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Database.Models;
 using TransmissionManager.Database.Services;
+using TransmissionManager.TorrentSources.JsonPointer;
 using TransmissionManager.TorrentSources.WebPage;
 using TransmissionManager.Transmission.Services;
 using DbSourceKind = TransmissionManager.Database.Dto.TorrentSourceKind;
@@ -32,6 +33,7 @@ internal sealed class TorrentMutationInterleavingTests
     private const string _magnetB = $"magnet:?xt=urn:btih:{_hashB}&dn=Show+B";
     private const string _pageA = "https://torrenttracker.com/forum/viewtopic.php?t=2000001";
     private const string _pageC = "https://torrenttracker.com/forum/viewtopic.php?t=2000003";
+    private const string _jsonSourceA = "https://torrenttracker.com/v1/topics#/result/0";
 
     private static readonly string _torrentAddress = $"{EndpointAddresses.Torrents}/1";
     private static readonly TimeSpan _guard = TimeSpan.FromSeconds(30);
@@ -250,18 +252,21 @@ internal sealed class TorrentMutationInterleavingTests
         }
     }
 
-    [Test]
-    public async Task RefreshTorrentByIdAsync_WhenTheMagnetPatternChangesDuringTheSourceFetch_ReturnsConflictWithoutAdding()
+    [TestCase("[a-f0-9]{40}", null)]
+    [TestCase(null, "magnet:?xt=urn:btih:{0}")]
+    public async Task RefreshTorrentByIdAsync_WhenTheSourceSettingsChangeDuringTheSourceFetch_ReturnsConflictWithoutAdding(
+        string? magnetRegexPattern,
+        string? jsonValueFormat)
     {
-        var host = CreateHostWithTorrentA(_magnetA);
+        var host = CreateHostWithJsonTorrentA();
         await using var hostAwaiter = host.ConfigureAwait(false);
-        var sourceFetch = host.PauseAt(_pageA);
+        var sourceFetch = host.PauseAt(_jsonSourceA);
 
         var refresh = host.StartRefresh();
         await sourceFetch.Reached.ConfigureAwait(false);
 
         using var updateResponse = await host
-            .StartUpdate(new() { MagnetRegexPattern = @"magnet:\?xt=urn:btih:[0-9a-f]+" })
+            .StartUpdate(new() { MagnetRegexPattern = magnetRegexPattern, JsonValueFormat = jsonValueFormat })
             .ConfigureAwait(false);
 
         sourceFetch.Release();
@@ -483,6 +488,19 @@ internal sealed class TorrentMutationInterleavingTests
         return host;
     }
 
+    private static InterleavingTestHost CreateHostWithJsonTorrentA()
+    {
+        var torrent = CreateTorrent(_hashA, "Show A");
+        torrent.SourceUri = _jsonSourceA;
+        torrent.SourceKind = DbSourceKind.JsonPointer;
+        torrent.MagnetRegexPattern = "[0-9a-f]{40}";
+        torrent.JsonValueFormat = "magnet:?xt=urn:btih:{0}&dn=Show+A";
+
+        var host = new InterleavingTestHost([torrent], (_hashA, "Show A"));
+        host.ServeJson(_jsonSourceA, $$"""{"result":["{{_hashA}}"]}""");
+        return host;
+    }
+
     private static Torrent CreateTorrent(string hashString, string name)
     {
         return new()
@@ -522,7 +540,7 @@ internal sealed class TorrentMutationInterleavingTests
         private readonly TorrentMutationLock _lock = new();
         private readonly TaskCompletionSource _contended = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly ConcurrentDictionary<string, Pause> _pauses = new();
-        private readonly ConcurrentDictionary<string, string> _pages = new();
+        private readonly ConcurrentDictionary<string, string> _sources = new();
         private readonly List<Task> _operations = [];
 
         public InterleavingTestHost(Torrent[] torrents, params (string HashString, string Name)[] transmissionTorrents)
@@ -540,12 +558,15 @@ internal sealed class TorrentMutationInterleavingTests
 
         public HttpClient Client { get; }
 
-        public void Serve(string pageAddress, string magnet) => _pages[pageAddress] = magnet;
+        public void Serve(string pageAddress, string magnet) =>
+            _sources[pageAddress] = string.Format(null, TestData.WebPages.WebPageHtmlFormat, magnet);
+
+        public void ServeJson(string sourceAddress, string document) => _sources[sourceAddress] = document;
 
         /// <summary>
         /// Holds the first request to reach <paramref name="checkpoint"/> until released: a Transmission call,
         /// such as <c>torrent-remove {hash}</c>, after it is recorded and before it takes effect; a torrent
-        /// source's page address; or a SQL statement's first word, such as <c>DELETE</c>.
+        /// source's address; or a SQL statement's first word, such as <c>DELETE</c>.
         /// </summary>
         public Pause PauseAt(string checkpoint) => _pauses.GetOrAdd(checkpoint, static _ => new());
 
@@ -635,7 +656,11 @@ internal sealed class TorrentMutationInterleavingTests
 
             _ = services.PostConfigure(nameof(TorrentWebPageClient), (HttpClientFactoryOptions options) =>
                 options.HttpMessageHandlerBuilderActions.Add(builder =>
-                    builder.PrimaryHandler = new Handler(AnswerPageAsync)));
+                    builder.PrimaryHandler = new Handler(AnswerSourceAsync)));
+
+            _ = services.PostConfigure(nameof(TorrentJsonPointerClient), (HttpClientFactoryOptions options) =>
+                options.HttpMessageHandlerBuilderActions.Add(builder =>
+                    builder.PrimaryHandler = new Handler(AnswerSourceAsync)));
 
             _ = services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(this));
             _ = services.Replace(ServiceDescriptor.Singleton<ITorrentMutationLock>(this));
@@ -666,12 +691,11 @@ internal sealed class TorrentMutationInterleavingTests
             return result;
         }
 
-        private async Task<HttpResponseMessage> AnswerPageAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        private async Task<HttpResponseMessage> AnswerSourceAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var pageAddress = request.RequestUri!.ToString();
-            await HoldIfPausedAsync(pageAddress, cancellationToken).ConfigureAwait(false);
-            var page = string.Format(null, TestData.WebPages.WebPageHtmlFormat, _pages[pageAddress]);
-            return new(HttpStatusCode.OK) { Content = new StringContent(page) };
+            var sourceAddress = request.RequestUri!.ToString();
+            await HoldIfPausedAsync(sourceAddress, cancellationToken).ConfigureAwait(false);
+            return new(HttpStatusCode.OK) { Content = new StringContent(_sources[sourceAddress]) };
         }
     }
 
