@@ -1,5 +1,6 @@
 ﻿using TransmissionManager.Api.Common.Constants;
 using TransmissionManager.Api.Common.Dto.Torrents;
+using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Api.Services.Scheduling;
 using TransmissionManager.Api.Services.Transmission;
 using TransmissionManager.Database.Dto;
@@ -12,7 +13,8 @@ namespace TransmissionManager.Api.Actions.Torrents.DeleteById;
 internal sealed class DeleteTorrentByIdHandler(
     TransmissionClientWrapper transmissionService,
     TorrentService torrentService,
-    TorrentSchedulerService scheduler)
+    TorrentSchedulerService scheduler,
+    ITorrentMutationLock mutationLock)
 {
     public async Task<DeleteTorrentByIdOutcome> TryDeleteTorrentByIdAsync(
         long id,
@@ -20,30 +22,30 @@ internal sealed class DeleteTorrentByIdHandler(
         DeleteTorrentByIdType deleteType,
         CancellationToken cancellationToken)
     {
-        if (deleteType is DeleteTorrentByIdType.Local)
-            return await RemoveLocal(id, version, cancellationToken).ConfigureAwait(false);
+        TorrentMutationOutcome result;
+        using (await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (deleteType is not DeleteTorrentByIdType.Local)
+            {
+                var torrent = await torrentService.FindOneByIdAsync(id, cancellationToken).ConfigureAwait(false);
+                if (torrent is null)
+                    return OnNotFound();
 
-        var torrent = await torrentService.FindOneByIdAsync(id, cancellationToken).ConfigureAwait(false);
-        if (torrent is null)
-            return OnNotFound();
+                if (torrent.Version != version)
+                    return OnConflict(torrent.Version);
 
-        if (torrent.Version != version)
-            return OnConflict(torrent.Version);
+                var deleteData = deleteType is DeleteTorrentByIdType.LocalAndTransmissionAndData;
+                var (trmRemoveResult, trmRemoveError) = await transmissionService
+                    .RemoveTorrentAsync(torrent.HashString, deleteData, cancellationToken)
+                    .ConfigureAwait(false);
 
-        var deleteData = deleteType is DeleteTorrentByIdType.LocalAndTransmissionAndData;
-        var (trmRemoveResult, trmRemoveError) = await transmissionService
-            .RemoveTorrentAsync(torrent.HashString, deleteData, cancellationToken)
-            .ConfigureAwait(false);
+                if (trmRemoveResult is not RemoveTorrentResult.Removed)
+                    return OnDependencyFailed(trmRemoveError!);
+            }
 
-        if (trmRemoveResult is not RemoveTorrentResult.Removed)
-            return OnDependencyFailed(trmRemoveError!);
+            result = await torrentService.DeleteOneAsync(id, version, cancellationToken).ConfigureAwait(false);
+        }
 
-        return await RemoveLocal(id, version, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<DeleteTorrentByIdOutcome> RemoveLocal(long id, long version, CancellationToken cancellationToken)
-    {
-        var result = await torrentService.DeleteOneAsync(id, version, cancellationToken).ConfigureAwait(false);
         return result.Result switch
         {
             TorrentMutationResult.Success => OnRemoved(id),

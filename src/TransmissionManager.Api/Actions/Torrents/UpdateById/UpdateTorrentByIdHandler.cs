@@ -1,6 +1,7 @@
 ﻿using TransmissionManager.Api.Common.Constants;
 using TransmissionManager.Api.Common.Dto.Torrents;
 using TransmissionManager.Api.Common.Validation;
+using TransmissionManager.Api.Services.Concurrency;
 using TransmissionManager.Api.Services.Scheduling;
 using TransmissionManager.Database.Dto;
 using TransmissionManager.Database.Services;
@@ -8,7 +9,10 @@ using ApiSourceKind = TransmissionManager.Api.Common.Dto.Torrents.TorrentSourceK
 
 namespace TransmissionManager.Api.Actions.Torrents.UpdateById;
 
-internal sealed class UpdateTorrentByIdHandler(TorrentService torrentService, TorrentSchedulerService scheduler)
+internal sealed class UpdateTorrentByIdHandler(
+    TorrentService torrentService,
+    TorrentSchedulerService scheduler,
+    ITorrentMutationLock mutationLock)
 {
     public async Task<UpdateTorrentByIdOutcome> TryUpdateTorrentByIdAsync(
         long id,
@@ -24,10 +28,15 @@ internal sealed class UpdateTorrentByIdHandler(TorrentService torrentService, To
 
         var dto = request.ToTorrentUpdateDto();
 
-        var (result, currentVersion) = await torrentService
-            .UpdateOneAsync(id, version, dto, cancellationToken)
-            .ConfigureAwait(false);
+        TorrentMutationOutcome update;
+        using (await mutationLock.EnterAsync(cancellationToken).ConfigureAwait(false))
+        {
+            update = await torrentService
+                .UpdateOneAsync(id, version, dto, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
+        var (result, currentVersion) = update;
         return result switch
         {
             TorrentMutationResult.Success => OnUpdated(id, dto.Cron),
