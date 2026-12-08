@@ -1,12 +1,20 @@
-﻿using System.Text;
+﻿using System.Buffers;
+using System.Text;
 using TransmissionManager.Transmission.Services;
 
 namespace TransmissionManager.Api.Services.Transmission;
 
 internal sealed class TransmissionClientWrapper(TransmissionClient transmissionClient)
 {
+    private const int _infoHashLength = 40;
+
     private const string _addUnexpectedResponseError =
         "Could not add a torrent to Transmission: its response holds neither torrent-added nor torrent-duplicate.";
+
+    private const string _addInvalidHashError =
+        "Could not add a torrent to Transmission: its response names the torrent without a valid hash.";
+
+    private static readonly SearchValues<char> _hexDigits = SearchValues.Create("0123456789ABCDEFabcdef");
 
     private static readonly CompositeFormat _addRequestFailedError =
         CompositeFormat.Parse("Could not add a torrent to Transmission. {0}");
@@ -31,7 +39,7 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
                 .AddTorrentUsingMagnetUriAsync(magnetUri, downloadDir, cancellationToken)
                 .ConfigureAwait(false);
 
-            return transmissionResponse.Arguments switch
+            TransmissionAddTorrentOutcome outcome = transmissionResponse.Arguments switch
             {
                 { TorrentAdded: not null } =>
                     new(TransmissionAddTorrentResult.Added, transmissionResponse.Arguments.TorrentAdded, null),
@@ -39,6 +47,10 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
                     new(TransmissionAddTorrentResult.Duplicate, transmissionResponse.Arguments.TorrentDuplicate, null),
                 _ => new(TransmissionAddTorrentResult.UnexpectedResponse, null, _addUnexpectedResponseError)
             };
+
+            return outcome.Torrent is { } torrent && !IsInfoHash(torrent.HashString)
+                ? new(TransmissionAddTorrentResult.UnexpectedResponse, null, _addInvalidHashError)
+                : outcome;
         }
         catch (HttpRequestException e)
         {
@@ -94,4 +106,7 @@ internal sealed class TransmissionClientWrapper(TransmissionClient transmissionC
                 string.Format(null, _removeRequestFailedError, hashString, e.Message));
         }
     }
+
+    private static bool IsInfoHash(string? hashString) =>
+        hashString is { Length: _infoHashLength } && !hashString.AsSpan().ContainsAnyExcept(_hexDigits);
 }
