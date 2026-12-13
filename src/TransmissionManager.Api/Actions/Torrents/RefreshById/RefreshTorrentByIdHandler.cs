@@ -27,7 +27,7 @@ internal sealed class RefreshTorrentByIdHandler(
         if (torrent is null)
             return OnNotFoundLocally();
 
-        var (trmGetResult, _, trmGetError) = await transmissionService
+        var (trmGetResult, heldTorrent, trmGetError) = await transmissionService
             .GetTorrentAsync(torrent.HashString, cancellationToken)
             .ConfigureAwait(false);
 
@@ -37,6 +37,8 @@ internal sealed class RefreshTorrentByIdHandler(
                 ? OnNotFoundInTransmission(trmGetError!)
                 : OnDependencyFailed(ProblemDetailsKeys.Transmission, trmGetError!);
         }
+
+        var heldHashString = heldTorrent!.HashString!;
 
         var (searchResult, magnetUri, getMagnetError) = await serviceProvider
             .FindMagnetUriAsync(
@@ -74,9 +76,9 @@ internal sealed class RefreshTorrentByIdHandler(
 
         var transmissionResult = addResult.ToTransmissionAddResult();
 
-        // Transmission resolves a hash in either case, so a case-only difference must not repoint: the
-        // removal below would then take the torrent the row had just been repointed at.
-        if (!string.Equals(transmissionTorrent.HashString, torrent.HashString, StringComparison.OrdinalIgnoreCase))
+        // The stored hash may spell the held torrent differently, so compare and remove by the hash the
+        // lookup named it with.
+        if (transmissionTorrent.HashString != heldHashString)
         {
             var torrentName = GetTorrentUpdatedName(
                 torrent.Name,
@@ -106,7 +108,7 @@ internal sealed class RefreshTorrentByIdHandler(
 
             // Remove the old Transmission torrent only after the local row points at the new hash.
             var removeError = (await transmissionService
-                .RemoveTorrentAsync(torrent.HashString, false, cancellationToken)
+                .RemoveTorrentAsync(heldHashString, false, cancellationToken)
                 .ConfigureAwait(false)).Error;
 
             torrent.HashString = torrentUpdateDto.HashString!;

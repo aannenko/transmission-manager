@@ -66,7 +66,9 @@ internal sealed class TransmissionClientWrapperTests
         "\"0bda511316a069e86dd8ee8a3610475d2013a7fa \"",
         TestName = "AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAValidHash_ReturnsUnexpectedResponse(torrent-duplicate, hash then space)")]
     [TestCase("torrent-duplicate", "\"0bda511316a069e86dd8ee8a3610475d2013a7f\"")]
+    [TestCase("torrent-added", "\"0bda511316a069e86dd8ee8a3610475d2013a7fa0\"")]
     [TestCase("torrent-added", "\"0bda511316a069e86dd8ee8a3610475d2013a7fg\"")]
+    [TestCase("torrent-duplicate", "\"0BDA511316A069E86DD8EE8A3610475D2013A7FA\"")]
     public async Task AddTorrentUsingMagnetAsync_WhenTransmissionNamesTheTorrentWithoutAValidHash_ReturnsUnexpectedResponse(
         string argument,
         string hashJson)
@@ -99,18 +101,80 @@ internal sealed class TransmissionClientWrapperTests
         }
     }
 
-    [Test]
-    public async Task GetTorrentAsync_WhenTransmissionHoldsTheTorrent_ReturnsItWithoutError()
+    [TestCase(_hashString)]
+    [TestCase("0BDA511316A069E86DD8EE8A3610475D2013A7FA")]
+    [TestCase(
+        " 0bda511316a069e86dd8ee8a3610475d2013a7fa\t",
+        TestName = "GetTorrentAsync_WhenTransmissionHoldsTheRequestedTorrent_ReturnsItWithoutError(hash between whitespace)")]
+    [TestCase($"magnet:?xt=urn:btih:{_hashString}")]
+    public async Task GetTorrentAsync_WhenTransmissionHoldsTheRequestedTorrent_ReturnsItWithoutError(string requested)
     {
-        var (result, torrent, error) = await GetAsync(Json(
-                $$"""{"arguments":{"torrents":[{"hashString":"{{_hashString}}","name":"TV Show 1"}]},"result":"success"}"""))
-            .ConfigureAwait(false);
+        var (result, torrent, error) = await GetAsync(Torrents($"\"{_hashString}\""), requested).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.EqualTo(TransmissionGetTorrentResult.Found));
             Assert.That(torrent?.HashString, Is.EqualTo(_hashString));
             Assert.That(error, Is.Null);
+        }
+    }
+
+    [TestCase("null")]
+    [TestCase(
+        "\" \"",
+        TestName = "GetTorrentAsync_WhenTransmissionNamesTheTorrentWithoutAValidHash_ReturnsUnexpectedResponse(blank hash)")]
+    [TestCase(
+        "\"0bda511316a069e86dd8ee8a3610475d2013a7fa \"",
+        TestName = "GetTorrentAsync_WhenTransmissionNamesTheTorrentWithoutAValidHash_ReturnsUnexpectedResponse(hash then space)")]
+    [TestCase("\"0bda511316a069e86dd8ee8a3610475d2013a7f\"")]
+    [TestCase("\"0bda511316a069e86dd8ee8a3610475d2013a7fa0\"")]
+    [TestCase("\"0bda511316a069e86dd8ee8a3610475d2013a7fg\"")]
+    [TestCase("\"0BDA511316A069E86DD8EE8A3610475D2013A7FA\"")]
+    public async Task GetTorrentAsync_WhenTransmissionNamesTheTorrentWithoutAValidHash_ReturnsUnexpectedResponse(
+        string hashJson)
+    {
+        var requested = _magnetUri.OriginalString;
+
+        var (result, torrent, error) = await GetAsync(Torrents(hashJson), requested).ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(TransmissionGetTorrentResult.UnexpectedResponse));
+            Assert.That(torrent, Is.Null);
+            Assert.That(error, Is.EqualTo(UnexpectedLookupError(requested)));
+        }
+    }
+
+    [TestCase(_hashString)]
+    [TestCase("0BDA511316A069E86DD8EE8A3610475D2013A7FA")]
+    [TestCase(
+        "0bda511316a069e86dd8ee8a3610475d2013a7fa ",
+        TestName = "GetTorrentAsync_WhenTransmissionNamesAnotherTorrent_ReturnsUnexpectedResponse(hash then space)")]
+    public async Task GetTorrentAsync_WhenTransmissionNamesAnotherTorrent_ReturnsUnexpectedResponse(string requested)
+    {
+        var (result, torrent, error) = await GetAsync(Torrents("\"98ad2e3a694dfc69571c25241bd4042b94a55cf5\""), requested)
+            .ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(TransmissionGetTorrentResult.UnexpectedResponse));
+            Assert.That(torrent, Is.Null);
+            Assert.That(error, Is.EqualTo(UnexpectedLookupError(requested)));
+        }
+    }
+
+    [Test]
+    public async Task GetTorrentAsync_WhenTransmissionNamesMoreThanOneTorrent_ReturnsUnexpectedResponse()
+    {
+        var (result, torrent, error) = await GetAsync(
+                Torrents($"\"{_hashString}\"", "\"98ad2e3a694dfc69571c25241bd4042b94a55cf5\""))
+            .ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(TransmissionGetTorrentResult.UnexpectedResponse));
+            Assert.That(torrent, Is.Null);
+            Assert.That(error, Is.EqualTo(UnexpectedLookupError(_hashString)));
         }
     }
 
@@ -201,8 +265,22 @@ internal sealed class TransmissionClientWrapperTests
     private static Task<TransmissionAddTorrentOutcome> AddAsync(Func<HttpRequestMessage, HttpResponseMessage> answer) =>
         CallAsync(answer, static w => w.AddTorrentUsingMagnetAsync(_magnetUri, "/tvshows", CancellationToken.None));
 
-    private static Task<TransmissionGetTorrentOutcome> GetAsync(Func<HttpRequestMessage, HttpResponseMessage> answer) =>
-        CallAsync(answer, static w => w.GetTorrentAsync(_hashString, CancellationToken.None));
+    private static Task<TransmissionGetTorrentOutcome> GetAsync(
+        Func<HttpRequestMessage, HttpResponseMessage> answer,
+        string requested = _hashString) =>
+        CallAsync(answer, w => w.GetTorrentAsync(requested, CancellationToken.None));
+
+    private static Func<HttpRequestMessage, HttpResponseMessage> Torrents(params string[] hashJsons)
+    {
+        var torrents = string.Join(
+            ',',
+            hashJsons.Select(static hashJson => $"{{\"hashString\":{hashJson},\"name\":\"TV Show 1\"}}"));
+
+        return Json($$"""{"arguments":{"torrents":[{{torrents}}]},"result":"success"}""");
+    }
+
+    private static string UnexpectedLookupError(string requested) =>
+        $"Could not get a torrent with hash '{requested}' from Transmission: its response does not name exactly that torrent by a valid hash.";
 
     private static Task<TransmissionRemoveTorrentOutcome> RemoveAsync(
         Func<HttpRequestMessage, HttpResponseMessage> answer) =>

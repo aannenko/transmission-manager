@@ -6,10 +6,8 @@ internal enum RefreshTorrentByIdResult
     /// The torrent was successfully refreshed.
     /// </summary>
     /// <remarks>
-    /// Covers a magnet Transmission added and one it already had alike: either way, the row was
-    /// repointed if and only if Transmission reported a hash other than the stored one. Repointing at
-    /// a torrent Transmission already had moves no files: the torrent stays where Transmission keeps
-    /// it, and the row keeps its own download directory.
+    /// Repointing at a torrent Transmission already had moves no files: the torrent stays where
+    /// Transmission keeps it, and the row keeps its own download directory.
     /// </remarks>
     Refreshed,
 

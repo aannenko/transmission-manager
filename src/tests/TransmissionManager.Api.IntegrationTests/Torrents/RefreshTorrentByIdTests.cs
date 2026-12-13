@@ -61,9 +61,23 @@ internal sealed class RefreshTorrentByIdTests
     private const string CaseOnlyDuplicateTorrentName = "TV Show 12";
     private const string CaseOnlyDuplicateTorrentDownloadDir = "/tvshows";
 
-    private const string HashConflictTorrentHashString = "a3c5e7b9d0f2a4c6e8b1d3f5a7c9e2b4d6f8a0c1";
-    private const string HashConflictTorrentName = "TV Show 13";
-    private const string HashConflictTorrentDownloadDir = "/tvshows";
+    private const string PaddedHashTorrentHashString = "5e7a9c1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f1a3c";
+    private const string PaddedHashTorrentStoredHashString = PaddedHashTorrentHashString + " ";
+    private const string PaddedHashTorrentName = "TV Show 13";
+    private const string PaddedHashTorrentDownloadDir = "/tvshows";
+
+    private const string PaddedRepointTorrentHashString = "8b0d2f4a6c8e1b3d5f7a9c0e2b4d6f8a1c3e5b70";
+    private const string PaddedRepointTorrentStoredHashString = PaddedRepointTorrentHashString + " ";
+    private const string PaddedRepointTorrentUpdatedHashString = "c1e3a5b7d9f0c2e4a6b8d1f3a5c7e9b0d2f4a6c8";
+    private const string PaddedRepointTorrentName = "TV Show 14";
+    private const string PaddedRepointTorrentUpdatedName = "TV Show 14 Updated";
+    private const string PaddedRepointTorrentDownloadDir = "/tvshows";
+
+    private const string MisnamedLookupTorrentHashString = "d4f6a8c0e2b4d6f8a1c3e5b7d9f0a2c4e6b8d1f3";
+    private const string MisnamedLookupTorrentAnsweredHashString = "e7b9d1f3a5c7e9b0d2f4a6c8e1b3d5f7a9c0e2b4";
+    private const string MisnamedLookupTorrentName = "TV Show 15";
+    private const string MisnamedLookupTorrentWebPageAddress = "https://torrentTracker.com/forum/viewtopic.php?t=1234582";
+    private const string MisnamedLookupTorrentDownloadDir = "/tvshows";
 
     private static readonly DateTime _noMagnetTorrentRefreshDate =
         new(2021, 8, 3, 12, 34, 56, 789, DateTimeKind.Utc);
@@ -179,11 +193,33 @@ internal sealed class RefreshTorrentByIdTests
         new()
         {
             Id = default,
-            HashString = HashConflictTorrentHashString,
-            Name = HashConflictTorrentName,
-            SourceUri = TestData.WebPages.HashConflictPageAddress,
+            HashString = PaddedHashTorrentStoredHashString,
+            Name = PaddedHashTorrentName,
+            SourceUri = TestData.WebPages.PaddedHashPageAddress,
             SourceKind = DbSourceKind.WebPage,
-            DownloadDir = HashConflictTorrentDownloadDir,
+            DownloadDir = PaddedHashTorrentDownloadDir,
+            RefreshDate = _noMagnetTorrentRefreshDate,
+            Version = 1,
+        },
+        new()
+        {
+            Id = default,
+            HashString = PaddedRepointTorrentStoredHashString,
+            Name = PaddedRepointTorrentName,
+            SourceUri = TestData.WebPages.PaddedRepointPageAddress,
+            SourceKind = DbSourceKind.WebPage,
+            DownloadDir = PaddedRepointTorrentDownloadDir,
+            RefreshDate = _noMagnetTorrentRefreshDate,
+            Version = 1,
+        },
+        new()
+        {
+            Id = default,
+            HashString = MisnamedLookupTorrentHashString,
+            Name = MisnamedLookupTorrentName,
+            SourceUri = MisnamedLookupTorrentWebPageAddress,
+            SourceKind = DbSourceKind.WebPage,
+            DownloadDir = MisnamedLookupTorrentDownloadDir,
             RefreshDate = _noMagnetTorrentRefreshDate,
             Version = 1,
         },
@@ -758,52 +794,141 @@ internal sealed class RefreshTorrentByIdTests
             32,
             CaseOnlyDuplicateTorrentName));
 
-    private static readonly string _getHashConflictTorrentRequestBody = string.Format(
+    private static readonly string _getPaddedHashTorrentRequestBody = string.Format(
         null,
         TestData.Transmission.GetOneTorrentRequestBodyFormat,
-        HashConflictTorrentHashString);
+        PaddedHashTorrentStoredHashString);
 
-    private static readonly TestRequest _getHashConflictTorrentInvalidHeaderRequest = new(
+    private static readonly TestRequest _getPaddedHashTorrentInvalidHeaderRequest = new(
         HttpMethod.Post,
         TestData.Transmission.ApiUri,
         TestData.Transmission.EmptyRequestHeaders,
-        _getHashConflictTorrentRequestBody);
+        _getPaddedHashTorrentRequestBody);
 
-    private static readonly TestRequest _getHashConflictTorrentValidHeaderRequest = new(
+    private static readonly TestRequest _getPaddedHashTorrentValidHeaderRequest = new(
         HttpMethod.Post,
         TestData.Transmission.ApiUri,
         TestData.Transmission.FilledRequestHeaders,
-        _getHashConflictTorrentRequestBody);
+        _getPaddedHashTorrentRequestBody);
 
-    private static readonly TestResponse _getHashConflictTorrentValidHeaderResponse = new(
+    private static readonly TestResponse _getPaddedHashTorrentValidHeaderResponse = new(
         HttpStatusCode.OK,
         TestData.Transmission.DefaultResponseHeaders,
         string.Format(
             null,
             TestData.Transmission.GetOneTorrentResponseBodyFormat,
-            HashConflictTorrentDownloadDir,
-            HashConflictTorrentHashString,
-            HashConflictTorrentName));
+            PaddedHashTorrentDownloadDir,
+            PaddedHashTorrentHashString,
+            PaddedHashTorrentName));
 
-    private static readonly TestRequest _addHashConflictTorrentValidHeaderRequest = new(
+    private static readonly TestRequest _addPaddedHashTorrentValidHeaderRequest = new(
         HttpMethod.Post,
         TestData.Transmission.ApiUri,
         TestData.Transmission.FilledRequestHeaders,
         string.Format(
             null,
             TestData.Transmission.AddTorrentRequestBodyFormat,
-            TestData.WebPages.HashConflictPageMagnet,
-            HashConflictTorrentDownloadDir));
+            TestData.WebPages.PaddedHashMagnet,
+            PaddedHashTorrentDownloadDir));
 
-    private static readonly TestResponse _addHashConflictTorrentValidHeaderResponse = new(
+    private static readonly TestResponse _addPaddedHashTorrentValidHeaderResponse = new(
         HttpStatusCode.OK,
         TestData.Transmission.DefaultResponseHeaders,
         string.Format(
             null,
             TestData.Transmission.AddTorrentDuplicateResponseBodyFormat,
-            _initialTorrents[0].HashString,
-            25,
-            _initialTorrents[0].Name));
+            PaddedHashTorrentHashString,
+            33,
+            PaddedHashTorrentName));
+
+    private static readonly string _getPaddedRepointTorrentRequestBody = string.Format(
+        null,
+        TestData.Transmission.GetOneTorrentRequestBodyFormat,
+        PaddedRepointTorrentStoredHashString);
+
+    private static readonly TestRequest _getPaddedRepointTorrentInvalidHeaderRequest = new(
+        HttpMethod.Post,
+        TestData.Transmission.ApiUri,
+        TestData.Transmission.EmptyRequestHeaders,
+        _getPaddedRepointTorrentRequestBody);
+
+    private static readonly TestRequest _getPaddedRepointTorrentValidHeaderRequest = new(
+        HttpMethod.Post,
+        TestData.Transmission.ApiUri,
+        TestData.Transmission.FilledRequestHeaders,
+        _getPaddedRepointTorrentRequestBody);
+
+    private static readonly TestResponse _getPaddedRepointTorrentValidHeaderResponse = new(
+        HttpStatusCode.OK,
+        TestData.Transmission.DefaultResponseHeaders,
+        string.Format(
+            null,
+            TestData.Transmission.GetOneTorrentResponseBodyFormat,
+            PaddedRepointTorrentDownloadDir,
+            PaddedRepointTorrentHashString,
+            PaddedRepointTorrentName));
+
+    private static readonly TestRequest _addPaddedRepointTorrentValidHeaderRequest = new(
+        HttpMethod.Post,
+        TestData.Transmission.ApiUri,
+        TestData.Transmission.FilledRequestHeaders,
+        string.Format(
+            null,
+            TestData.Transmission.AddTorrentRequestBodyFormat,
+            TestData.WebPages.PaddedRepointMagnet,
+            PaddedRepointTorrentDownloadDir));
+
+    private static readonly TestResponse _addPaddedRepointTorrentValidHeaderResponse = new(
+        HttpStatusCode.OK,
+        TestData.Transmission.DefaultResponseHeaders,
+        string.Format(
+            null,
+            TestData.Transmission.AddTorrentAddedResponseBodyFormat,
+            PaddedRepointTorrentUpdatedHashString,
+            34,
+            PaddedRepointTorrentUpdatedName));
+
+    private static readonly TestRequest _removePaddedRepointTorrentValidHeaderRequest = new(
+        HttpMethod.Post,
+        TestData.Transmission.ApiUri,
+        TestData.Transmission.FilledRequestHeaders,
+        string.Format(
+            null,
+            TestData.Transmission.DeleteTorrentRequestBodyFormat,
+            PaddedRepointTorrentHashString,
+            "false"));
+
+    private static readonly TestResponse _removePaddedRepointTorrentValidHeaderResponse = new(
+        HttpStatusCode.OK,
+        TestData.Transmission.DefaultResponseHeaders,
+        """{"arguments":{},"result":"remove failed"}""");
+
+    private static readonly string _getMisnamedLookupTorrentRequestBody = string.Format(
+        null,
+        TestData.Transmission.GetOneTorrentRequestBodyFormat,
+        MisnamedLookupTorrentHashString);
+
+    private static readonly TestRequest _getMisnamedLookupTorrentInvalidHeaderRequest = new(
+        HttpMethod.Post,
+        TestData.Transmission.ApiUri,
+        TestData.Transmission.EmptyRequestHeaders,
+        _getMisnamedLookupTorrentRequestBody);
+
+    private static readonly TestRequest _getMisnamedLookupTorrentValidHeaderRequest = new(
+        HttpMethod.Post,
+        TestData.Transmission.ApiUri,
+        TestData.Transmission.FilledRequestHeaders,
+        _getMisnamedLookupTorrentRequestBody);
+
+    private static readonly TestResponse _getMisnamedLookupTorrentValidHeaderResponse = new(
+        HttpStatusCode.OK,
+        TestData.Transmission.DefaultResponseHeaders,
+        string.Format(
+            null,
+            TestData.Transmission.GetOneTorrentResponseBodyFormat,
+            MisnamedLookupTorrentDownloadDir,
+            MisnamedLookupTorrentAnsweredHashString,
+            MisnamedLookupTorrentName));
 
     // Request-Response map
 
@@ -844,9 +969,15 @@ internal sealed class RefreshTorrentByIdTests
         [_getCaseOnlyDuplicateTorrentInvalidHeaderRequest] = _invalidHeaderResponse,
         [_getCaseOnlyDuplicateTorrentValidHeaderRequest] = _getCaseOnlyDuplicateTorrentValidHeaderResponse,
         [_addCaseOnlyDuplicateTorrentValidHeaderRequest] = _addCaseOnlyDuplicateTorrentValidHeaderResponse,
-        [_getHashConflictTorrentInvalidHeaderRequest] = _invalidHeaderResponse,
-        [_getHashConflictTorrentValidHeaderRequest] = _getHashConflictTorrentValidHeaderResponse,
-        [_addHashConflictTorrentValidHeaderRequest] = _addHashConflictTorrentValidHeaderResponse,
+        [_getPaddedHashTorrentInvalidHeaderRequest] = _invalidHeaderResponse,
+        [_getPaddedHashTorrentValidHeaderRequest] = _getPaddedHashTorrentValidHeaderResponse,
+        [_addPaddedHashTorrentValidHeaderRequest] = _addPaddedHashTorrentValidHeaderResponse,
+        [_getPaddedRepointTorrentInvalidHeaderRequest] = _invalidHeaderResponse,
+        [_getPaddedRepointTorrentValidHeaderRequest] = _getPaddedRepointTorrentValidHeaderResponse,
+        [_addPaddedRepointTorrentValidHeaderRequest] = _addPaddedRepointTorrentValidHeaderResponse,
+        [_removePaddedRepointTorrentValidHeaderRequest] = _removePaddedRepointTorrentValidHeaderResponse,
+        [_getMisnamedLookupTorrentInvalidHeaderRequest] = _invalidHeaderResponse,
+        [_getMisnamedLookupTorrentValidHeaderRequest] = _getMisnamedLookupTorrentValidHeaderResponse,
     };
 
     #endregion
@@ -1024,13 +1155,77 @@ internal sealed class RefreshTorrentByIdTests
     }
 
     [Test]
-    public async Task RefreshTorrentByIdAsync_WhenDuplicateCarriesAnotherTorrentsHash_ReturnsConflictBlamingTorrent()
+    public async Task RefreshTorrentByIdAsync_WhenTransmissionHoldsTheTorrentUnderAnotherSpellingOfTheStoredHash_ChangesNothing()
     {
-        var id = Array.FindIndex(_initialTorrents, static t => t.HashString == HashConflictTorrentHashString) + 1;
+        var index = Array.FindIndex(_initialTorrents, static t => t.HashString == PaddedHashTorrentStoredHashString);
+
+        var response = await _client
+            .PostAsync($"{EndpointAddresses.Torrents}/{index + 1}", null)
+            .ConfigureAwait(false);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var result = await response.Content.ReadFromJsonAsync<RefreshTorrentByIdResponse>().ConfigureAwait(false);
+
+        Assert.That(result, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.TransmissionResult, Is.EqualTo(TransmissionAddResult.Duplicate));
+            Assert.That(result.Message, Is.Null);
+        }
+
+        TorrentAssertions.AssertEqual(result.TorrentDto, _initialTorrents[index]);
+    }
+
+    [Test]
+    public async Task RefreshTorrentByIdAsync_WhenRepointingFromAnotherSpellingOfTheHeldHash_RequestsRemovalByTheHeldHash()
+    {
+        var index = Array.FindIndex(_initialTorrents, static t => t.HashString == PaddedRepointTorrentStoredHashString);
+
+        var response = await _client
+            .PostAsync($"{EndpointAddresses.Torrents}/{index + 1}", null)
+            .ConfigureAwait(false);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var result = await response.Content.ReadFromJsonAsync<RefreshTorrentByIdResponse>().ConfigureAwait(false);
+
+        Assert.That(result, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.TransmissionResult, Is.EqualTo(TransmissionAddResult.Added));
+            Assert.That(
+                result.Message,
+                Does.StartWith($"Could not remove a torrent with hash '{PaddedRepointTorrentHashString}'")
+                    .And.Contain("remove failed"));
+        }
+
+        var source = _initialTorrents[index];
+        var expected = new Torrent
+        {
+            Id = source.Id,
+            HashString = PaddedRepointTorrentUpdatedHashString,
+            Name = PaddedRepointTorrentUpdatedName,
+            SourceUri = source.SourceUri,
+            SourceKind = source.SourceKind,
+            DownloadDir = source.DownloadDir,
+            MagnetRegexPattern = source.MagnetRegexPattern,
+            Cron = source.Cron,
+            RefreshDate = DateTime.Now,
+            Version = source.Version + 1,
+        };
+
+        TorrentAssertions.AssertEqual(result.TorrentDto, expected, TimeSpan.FromSeconds(1));
+    }
+
+    [Test]
+    public async Task RefreshTorrentByIdAsync_WhenTransmissionAnswersTheLookupWithAnotherTorrent_Returns424BlamingTransmission()
+    {
+        var id = Array.FindIndex(_initialTorrents, static t => t.HashString == MisnamedLookupTorrentHashString) + 1;
 
         var response = await _client.PostAsync($"{EndpointAddresses.Torrents}/{id}", null).ConfigureAwait(false);
 
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.FailedDependency));
 
         var problem = await response.Content
             .ReadFromJsonAsync<HttpValidationProblemDetails>()
@@ -1039,9 +1234,12 @@ internal sealed class RefreshTorrentByIdTests
         Assert.That(problem, Is.Not.Null);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(problem.Errors["torrent"], Has.Length.EqualTo(1));
-            Assert.That(problem.Errors.ContainsKey("id"), Is.False);
-            Assert.That(problem.Errors.ContainsKey("version"), Is.False);
+            Assert.That(
+                problem.Errors["transmission"],
+                Is.EqualTo([
+                    $"Could not get a torrent with hash '{MisnamedLookupTorrentHashString}' from Transmission: " +
+                    "its response does not name exactly that torrent by a valid hash."]));
+            Assert.That(problem.Errors.ContainsKey("torrentSource"), Is.False);
         }
     }
 

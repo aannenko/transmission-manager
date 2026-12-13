@@ -149,6 +149,16 @@ internal static class TestData
         public const string CaseOnlyDuplicateMagnet =
             "magnet:?xt=urn:btih:0C2E4A6B8D1F3C5E7A9B0D2F4A6C8E1B3D5F7A90&dn=TV+Show+12";
 
+        public const string PaddedHashPageAddress = "https://torrentTracker.com/forum/viewtopic.php?t=1234580";
+
+        public const string PaddedHashMagnet =
+            "magnet:?xt=urn:btih:5E7A9C1B3D5F7A9C2E4B6D8F0A1C3E5B7D9F1A3C&dn=TV+Show+13";
+
+        public const string PaddedRepointPageAddress = "https://torrentTracker.com/forum/viewtopic.php?t=1234581";
+
+        public const string PaddedRepointMagnet =
+            "magnet:?xt=urn:btih:C1E3A5B7D9F0C2E4A6B8D1F3A5C7E9B0D2F4A6C8&dn=TV+Show+14";
+
         public static readonly CompositeFormat WebPageHtmlFormat = CompositeFormat.Parse(WebPageHtml);
     }
 
@@ -321,6 +331,14 @@ internal static class TestData
             [new(HttpMethod.Get, new(WebPages.CaseOnlyDuplicatePageAddress))] =
                 new(HttpStatusCode.OK,
                     Content: string.Format(null, WebPages.WebPageHtmlFormat, WebPages.CaseOnlyDuplicateMagnet)),
+
+            [new(HttpMethod.Get, new(WebPages.PaddedHashPageAddress))] =
+                new(HttpStatusCode.OK,
+                    Content: string.Format(null, WebPages.WebPageHtmlFormat, WebPages.PaddedHashMagnet)),
+
+            [new(HttpMethod.Get, new(WebPages.PaddedRepointPageAddress))] =
+                new(HttpStatusCode.OK,
+                    Content: string.Format(null, WebPages.WebPageHtmlFormat, WebPages.PaddedRepointMagnet)),
 
             [new(HttpMethod.Get, new(JsonApi.Address))] =
                 new(HttpStatusCode.OK, Content: JsonApi.Document),
