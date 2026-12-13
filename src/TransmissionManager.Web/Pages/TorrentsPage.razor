@@ -83,6 +83,9 @@ else
     private async Task<ApiResult<RefreshTorrentByIdResponse>> RefreshTorrentAsync(long id)
     {
         var result = await Client.RefreshTorrentByIdAsync(id);
+
+        // IsUpToDateIn scans _torrents linearly; accepted until the catalog mirror (local-mirror-spec.md)
+        // replaces this array.
         if (result.Status is ApiResultStatus.Success && !result.Value!.TorrentDto.IsUpToDateIn(_torrents))
         {
             await LoadTorrentsAsync();

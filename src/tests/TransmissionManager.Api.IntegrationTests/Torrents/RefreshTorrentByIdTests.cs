@@ -771,7 +771,7 @@ internal sealed class RefreshTorrentByIdTests
             null,
             TestData.Transmission.GetOneTorrentResponseBodyFormat,
             CaseOnlyDuplicateTorrentDownloadDir,
-            CaseOnlyDuplicateTorrentHashString,
+            _caseOnlyDuplicateTorrentStoredHashString,
             CaseOnlyDuplicateTorrentName));
 
     private static readonly TestRequest _addCaseOnlyDuplicateTorrentValidHeaderRequest = new(

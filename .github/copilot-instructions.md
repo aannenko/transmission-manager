@@ -118,7 +118,7 @@ Regenerate via `src/scripts/Optimize-DbContext.ps1`. The script accepts `-NoBuil
 
 TransmissionManager and the Transmission daemon are **independent systems**. The local catalog is not a mirror — a torrent may exist on one side and not the other by design. When a request mutates one side and the other side fails or races (e.g., local OCC conflict after a successful Transmission removal, or vice versa), surface the partial outcome (`409 Conflict`, `424 Failed Dependency`, etc.) and let the user retry. Do **not** introduce non-OCC fallbacks, compensating writes, or "force-finish" paths to keep the two sides in lockstep.
 
-**Torrent-client rules stay in the client adapter** (`TransmissionManager.Transmission`, `TransmissionManager.Api/Services/Transmission/`), since another client may come: which strings are valid torrent ids, how leniently a requested id is read and which ids name the same torrent are decided there, and handlers compare the ids it hands out ordinally. `NOCASE` on the catalog's `HashString` serves search and uniqueness, not torrent identity.
+**Torrent-client rules stay in the client adapter** (`TransmissionManager.Transmission`, `TransmissionManager.Api/Services/Transmission/`), since another client may come: which strings are valid torrent ids, how leniently a requested id is read and which ids name the same torrent are decided there, and a handler asks it rather than comparing ids itself. `NOCASE` on the catalog's `HashString` serves search and uniqueness, not torrent identity.
 
 ### Web app
 

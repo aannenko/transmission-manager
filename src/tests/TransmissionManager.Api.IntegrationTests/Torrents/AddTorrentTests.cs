@@ -49,7 +49,7 @@ internal sealed class AddTorrentTests
         TestData.Transmission.FilledRequestHeaders,
         _addNewTorrentRequestBody);
 
-    private const string _addNewTorrentResponseHashString = "3a81aaa70e75439d332c146abde899e546356be2";
+    private const string _addNewTorrentResponseHashString = "3A81AAA70E75439D332C146ABDE899E546356BE2";
     private const int _addNewTorrentResponseId = 26;
     private const string _addNewTorrentResponseName = "TV Show 4";
     private static readonly string _addNewTorrentResponseBody = string.Format(
