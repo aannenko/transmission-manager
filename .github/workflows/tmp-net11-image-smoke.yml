@@ -51,7 +51,7 @@ jobs:
               sleep 1
             done
             echo "=== $name answered: ${ok:-no}"; cat "page-$name.json"; echo
-            echo "--- process user"; docker top "$name" -eo uid,gid,user,args
+            echo "--- process user"; docker top "$name" -eo pid,uid,gid,user,args
             echo "--- files the app created on the bind mount"; ls -lan "data-$name/db"
             echo "--- invalid add"; curl -sS -o - -w ' -> %{http_code}\n' -X POST "localhost:$port/api/v1/torrents" \
               -H 'Content-Type: application/json' -d '{"sourceUri":"ftp://x/y","downloadDir":"/d","cron":"nope"}'
