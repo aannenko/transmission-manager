@@ -141,7 +141,7 @@
         Message = string.Empty;
 
         _form.Normalize();
-        if (!editContext.Validate())
+        if (!await editContext.ValidateAsync())
             return;
 
         var request = _form.CreateRequest();

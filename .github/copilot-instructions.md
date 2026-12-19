@@ -8,7 +8,7 @@
 
 ## Build, Test, and Lint
 
-.NET 10 solution; central package management via `Directory.Packages.props`. Solution files: `TransmissionManager.slnx` (full repo), `TransmissionManager.Api.slnx`, `TransmissionManager.Web.slnx` (scoped). No separate lint command — `AnalysisLevel: latest-all` runs the Roslyn analyzers at build time; `EnforceCodeStyleInBuild` also includes `.editorconfig` code-style rules configured as warnings or errors, while `suggestion` rules remain editor-only.
+.NET 11 solution; central package management via `Directory.Packages.props`. The SDK is chosen by the root `global.json`, which CI's `setup-dotnet` reads; the Dockerfiles build from `src/` and cannot see it, so their `sdk` / `runtime-deps` tags carry the same .NET major by hand. Solution files: `TransmissionManager.slnx` (full repo), `TransmissionManager.Api.slnx`, `TransmissionManager.Web.slnx` (scoped). No separate lint command — `AnalysisLevel: latest-all` runs the Roslyn analyzers at build time; `EnforceCodeStyleInBuild` also includes `.editorconfig` code-style rules configured as warnings or errors, while `suggestion` rules remain editor-only.
 
 Non-obvious `dotnet test` filter shapes — NUnit's adapter has no `ClassName` property, so match on `FullyQualifiedName`:
 

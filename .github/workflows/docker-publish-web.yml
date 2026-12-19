@@ -15,6 +15,7 @@ on:
     paths:
       - '.github/workflows/docker-publish-web.yml'
       - '.github/workflows/build-test-web.yml'
+      - 'global.json'
       - 'src/*'
       - 'src/TransmissionManager.Web/**'
       - 'src/TransmissionManager.Api.Common/**'
@@ -26,6 +27,7 @@ on:
     paths:
       - '.github/workflows/docker-publish-web.yml'
       - '.github/workflows/build-test-web.yml'
+      - 'global.json'
       - 'src/*'
       - 'src/TransmissionManager.Web/**'
       - 'src/TransmissionManager.Api.Common/**'

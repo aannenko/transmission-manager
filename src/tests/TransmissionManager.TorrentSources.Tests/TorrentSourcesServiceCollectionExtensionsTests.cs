@@ -12,11 +12,13 @@ internal sealed class TorrentSourcesServiceCollectionExtensionsTests
     private const string _defaultMagnetRegexPattern = @"magnet:\?xt=urn:btih:[^""]+";
 
     [Test]
-    public void AddTorrentSourcesServices_WhenOptionsAreValid_ValidatesOnStartWithoutThrowing()
+    public async Task AddTorrentSourcesServices_WhenOptionsAreValid_ValidatesOnStartWithoutThrowing()
     {
         using var provider = CreateProvider(Settings());
 
-        Assert.That(() => provider.GetRequiredService<IStartupValidator>().Validate(), Throws.Nothing);
+        await Assert.ThatAsync(
+            () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(),
+            Throws.Nothing).ConfigureAwait(false);
     }
 
     /// <remarks>
@@ -26,7 +28,7 @@ internal sealed class TorrentSourcesServiceCollectionExtensionsTests
     [TestCase(null)]
     [TestCase("00:00:00.5")]
     [TestCase("00:20:00")]
-    public void AddTorrentSourcesServices_WhenResponseReadTimeoutIsUnusable_ValidationOnStartThrows(
+    public async Task AddTorrentSourcesServices_WhenResponseReadTimeoutIsUnusable_ValidationOnStartThrows(
         string? responseReadTimeout)
     {
         var settings = Settings();
@@ -34,9 +36,9 @@ internal sealed class TorrentSourcesServiceCollectionExtensionsTests
 
         using var provider = CreateProvider(settings);
 
-        Assert.That(
-            () => provider.GetRequiredService<IStartupValidator>().Validate(),
-            Throws.TypeOf<OptionsValidationException>());
+        await Assert.ThatAsync(
+            () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(),
+            Throws.TypeOf<OptionsValidationException>()).ConfigureAwait(false);
     }
 
     /// <remarks>
@@ -49,7 +51,7 @@ internal sealed class TorrentSourcesServiceCollectionExtensionsTests
         "AddTorrentSourcesServices_WhenMaxJsonTokenBytesIsUnusable_ValidationOnStartThrows(below the minimum)")]
     [TestCase("65537", TestName =
         "AddTorrentSourcesServices_WhenMaxJsonTokenBytesIsUnusable_ValidationOnStartThrows(above the maximum)")]
-    public void AddTorrentSourcesServices_WhenMaxJsonTokenBytesIsUnusable_ValidationOnStartThrows(
+    public async Task AddTorrentSourcesServices_WhenMaxJsonTokenBytesIsUnusable_ValidationOnStartThrows(
         string? maxJsonTokenBytes)
     {
         var settings = Settings();
@@ -57,9 +59,9 @@ internal sealed class TorrentSourcesServiceCollectionExtensionsTests
 
         using var provider = CreateProvider(settings);
 
-        Assert.That(
-            () => provider.GetRequiredService<IStartupValidator>().Validate(),
-            Throws.TypeOf<OptionsValidationException>());
+        await Assert.ThatAsync(
+            () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(),
+            Throws.TypeOf<OptionsValidationException>()).ConfigureAwait(false);
     }
 
     /// <remarks>
