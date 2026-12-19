@@ -1,0 +1,85 @@
+name: "TEMPORARY .NET 11 image smoke run (removed before review)"
+
+on:
+  push:
+    branches: ["aannenko-dotnet-11-upgrade"]
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build upgraded API image
+        uses: docker/build-push-action@v7
+        with:
+          context: "{{defaultContext}}:src"
+          file: ./TransmissionManager.Api/Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: tm-api:net11
+
+      - name: Pull current API image (net10, noble) as baseline
+        run: docker pull --platform ${{ matrix.platform }} ghcr.io/aannenko/transmission-manager-api:main
+
+      - name: Run both images the way the README deploys them
+        run: |
+          set -u
+          for tag in ghcr.io/aannenko/transmission-manager-api:main tm-api:net11; do
+            name=$([ "$tag" = tm-api:net11 ] && echo net11 || echo net10)
+            port=$([ "$name" = net11 ] && echo 9192 || echo 9092)
+            mkdir -p "data-$name/db"
+            echo "=== $name ($tag)"
+            docker image inspect "$tag" --format 'User=[{{.Config.User}}] WorkingDir={{.Config.WorkingDir}} Entrypoint={{json .Config.Entrypoint}} Arch={{.Architecture}}'
+            docker run -d --name "$name" --platform ${{ matrix.platform }} \
+              -e PUID=0 -e PGID=0 -e TZ=Europe/Prague -e Logging__LogLevel__Default=Information \
+              -p "$port:9092" -v "$PWD/data-$name:/app/data" "$tag"
+          done
+          for name in net10 net11; do
+            port=$([ "$name" = net11 ] && echo 9192 || echo 9092)
+            ok=
+            for i in $(seq 1 120); do
+              if curl -fsS "localhost:$port/api/v1/torrents" > "page-$name.json"; then ok=1; break; fi
+              sleep 1
+            done
+            echo "=== $name answered: ${ok:-no}"; cat "page-$name.json"; echo
+            echo "--- process user"; docker top "$name" -eo uid,gid,user,args
+            echo "--- files the app created on the bind mount"; ls -lan "data-$name/db"
+            echo "--- invalid add"; curl -sS -o - -w ' -> %{http_code}\n' -X POST "localhost:$port/api/v1/torrents" \
+              -H 'Content-Type: application/json' -d '{"sourceUri":"ftp://x/y","downloadDir":"/d","cron":"nope"}'
+            echo "--- logs"; docker logs "$name" 2>&1 | grep -Ev 'Executed DbCommand|^\s+(SELECT|FROM|WHERE|ORDER|LIMIT|CREATE|PRAGMA|"|\(|\)|,)' | head -40
+            [ -n "$ok" ] || exit 1
+          done
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build upgraded Web image
+        uses: docker/build-push-action@v7
+        with:
+          context: "{{defaultContext}}:src"
+          file: ./TransmissionManager.Web/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: tm-web:net11
+
+      - name: Run it and check what nginx serves
+        run: |
+          docker run -d --name web -p 8080:80 tm-web:net11
+          sleep 3
+          docker logs web 2>&1 | tail -20
+          docker exec web sh -c 'ls /usr/share/nginx/html/_framework | grep -E "^(blazor|dotnet)\." | grep -v -E "\.(br|gz)$"'
+          for p in / /torrents/add /_framework/blazor.webassembly.js \
+                   "/_framework/$(docker exec web sh -c 'ls /usr/share/nginx/html/_framework' | grep -E '^dotnet\.[a-z0-9]+\.js$' | head -1)"; do
+            echo "=== $p"; curl -fsSI -H 'Accept-Encoding: gzip' "localhost:8080$p" | grep -iE '^(HTTP|cache-control|content-type|content-encoding)'
+          done
