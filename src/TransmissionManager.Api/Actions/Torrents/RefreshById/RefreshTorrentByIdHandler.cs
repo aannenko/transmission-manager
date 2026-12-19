@@ -27,7 +27,7 @@ internal sealed class RefreshTorrentByIdHandler(
         if (torrent is null)
             return OnNotFoundLocally();
 
-        var (trmGetResult, _, trmGetError) = await transmissionService
+        var (trmGetResult, trmGetOldTorrent, trmGetError) = await transmissionService
             .GetTorrentAsync(torrent.HashString, cancellationToken)
             .ConfigureAwait(false);
 
@@ -37,6 +37,8 @@ internal sealed class RefreshTorrentByIdHandler(
                 ? OnNotFoundInTransmission(trmGetError!)
                 : OnDependencyFailed(ProblemDetailsKeys.Transmission, trmGetError!);
         }
+
+        var trmOldHashString = trmGetOldTorrent!.HashString!;
 
         var (searchResult, magnetUri, getMagnetError) = await serviceProvider
             .FindMagnetUriAsync(
@@ -65,24 +67,27 @@ internal sealed class RefreshTorrentByIdHandler(
 
         torrent = current;
 
-        var (addResult, transmissionTorrent, addError) = await transmissionService
+        var (trmAddResult, trmAddNewTorrent, trmAddError) = await transmissionService
             .AddTorrentUsingMagnetAsync(magnetUri, torrent.DownloadDir, cancellationToken)
             .ConfigureAwait(false);
 
-        if (transmissionTorrent is null)
-            return OnDependencyFailed(ProblemDetailsKeys.Transmission, addError!);
+        if (trmAddNewTorrent is null)
+            return OnDependencyFailed(ProblemDetailsKeys.Transmission, trmAddError!);
 
-        var transmissionResult = addResult.ToTransmissionAddResult();
+        var transmissionAddResult = trmAddResult.ToTransmissionAddResult();
 
-        if (transmissionResult is TransmissionAddResult.Added)
+        // Compare with, and remove by, the hash the lookup above returned rather than the stored one: a stored
+        // hash written differently (e.g. padded with spaces) still names the same torrent, but comparing with it
+        // would treat that torrent as new, point the row at it and then remove it from Transmission.
+        if (!TransmissionClientWrapper.IsSameTorrent(trmGetOldTorrent, trmAddNewTorrent))
         {
             var torrentName = GetTorrentUpdatedName(
                 torrent.Name,
-                transmissionTorrent.Name,
-                transmissionTorrent.HashString,
+                trmAddNewTorrent.Name,
+                trmAddNewTorrent.HashString,
                 out var isNameBackgroundUpdateRequired);
 
-            var torrentUpdateDto = transmissionTorrent.ToTorrentUpdateDto(DateTime.UtcNow, torrentName);
+            var torrentUpdateDto = trmAddNewTorrent.ToTorrentUpdateDto(DateTime.UtcNow, torrentName);
             var (updateResult, currentVersion) = await torrentService
                 .UpdateOneAsync(torrent.Id, torrent.Version, torrentUpdateDto, cancellationToken)
                 .ConfigureAwait(false);
@@ -92,11 +97,11 @@ internal sealed class RefreshTorrentByIdHandler(
                 case TorrentMutationResult.Success:
                     break;
                 case TorrentMutationResult.NotFound:
-                    return OnRemoved(transmissionResult);
+                    return OnRemoved(transmissionAddResult);
                 case TorrentMutationResult.VersionConflict:
-                    return OnConflict(transmissionResult, currentVersion!.Value);
+                    return OnConflict(transmissionAddResult, currentVersion!.Value);
                 case TorrentMutationResult.NotUnique:
-                    return OnExists(transmissionResult);
+                    return OnExists(transmissionAddResult);
                 default:
                     throw new InvalidOperationException(
                         $"Unexpected {nameof(TorrentMutationResult)}: {updateResult}");
@@ -104,7 +109,7 @@ internal sealed class RefreshTorrentByIdHandler(
 
             // Remove the old Transmission torrent only after the local row points at the new hash.
             var removeError = (await transmissionService
-                .RemoveTorrentAsync(torrent.HashString, false, cancellationToken)
+                .RemoveTorrentAsync(trmOldHashString, false, cancellationToken)
                 .ConfigureAwait(false)).Error;
 
             torrent.HashString = torrentUpdateDto.HashString!;
@@ -116,12 +121,12 @@ internal sealed class RefreshTorrentByIdHandler(
             {
                 _ = backgroundUpdateService.UpdateTorrentNameAsync(
                     id,
-                    transmissionTorrent.HashString,
+                    trmAddNewTorrent.HashString,
                     torrent.Name,
                     torrent.Version);
             }
 
-            return OnRefreshed(torrent.ToDto(), transmissionResult, removeError);
+            return OnRefreshed(torrent.ToDto(), transmissionAddResult, removeError);
         }
         else if (torrent.Name == torrent.HashString)
         {
@@ -132,7 +137,7 @@ internal sealed class RefreshTorrentByIdHandler(
                 torrent.Version);
         }
 
-        return OnRefreshed(torrent.ToDto(), transmissionResult);
+        return OnRefreshed(torrent.ToDto(), transmissionAddResult);
     }
 
     private static Outcome OnRefreshed(
@@ -166,7 +171,7 @@ internal sealed class RefreshTorrentByIdHandler(
     /// <remarks>
     /// The refreshed magnet is already in Transmission and the previous torrent has <b>not</b> been
     /// removed, because another row already holds the new hash. The partial outcome is surfaced as
-    /// it is and the user retries; the two systems are independent, so nothing compensates.
+    /// it is for the user to resolve; the two systems are independent, so nothing compensates.
     /// </remarks>
     private static Outcome OnExists(TransmissionAddResult? transmissionResult)
     {

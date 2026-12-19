@@ -6,7 +6,8 @@ internal enum RefreshTorrentByIdResult
     /// The torrent was successfully refreshed.
     /// </summary>
     /// <remarks>
-    /// Also covers a magnet that Transmission already had, in which case nothing changed locally.
+    /// Repointing at a torrent Transmission already had moves no files: the torrent stays where
+    /// Transmission keeps it, and the row keeps its own download directory.
     /// </remarks>
     Refreshed,
 
@@ -42,7 +43,9 @@ internal enum RefreshTorrentByIdResult
     /// </summary>
     /// <remarks>
     /// The new magnet is in Transmission and the previous torrent was left in place, because the
-    /// local row could not be repointed at it. Surfaced as-is for the user to resolve.
+    /// local row could not be repointed at it. Surfaced as-is for the user to resolve: a later refresh,
+    /// scheduled ones included, conflicts again whenever the row's source still resolves to a hash
+    /// another row holds and the row's own torrent is still in Transmission.
     /// </remarks>
     Exists,
 
@@ -59,11 +62,12 @@ internal enum RefreshTorrentByIdResult
     InvalidConfiguration,
 
     /// <summary>
-    /// The torrent source could not be retrieved, Transmission could not be queried, or it did not
-    /// accept the refreshed magnet.
+    /// The torrent source could not be retrieved, Transmission could not be queried, it answered in a
+    /// way that could not be trusted, or it did not accept the refreshed magnet.
     /// </summary>
     /// <remarks>
-    /// Transient as far as this application can tell, so the scheduled refresh will try again.
+    /// Usually transient, so the scheduled refresh will try again; an answer that could not be trusted
+    /// recurs until whatever answers at Transmission's address changes.
     /// </remarks>
     DependencyFailed,
 }

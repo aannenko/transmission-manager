@@ -118,6 +118,8 @@ Regenerate via `src/scripts/Optimize-DbContext.ps1`. The script accepts `-NoBuil
 
 TransmissionManager and the Transmission daemon are **independent systems**. The local catalog is not a mirror — a torrent may exist on one side and not the other by design. When a request mutates one side and the other side fails or races (e.g., local OCC conflict after a successful Transmission removal, or vice versa), surface the partial outcome (`409 Conflict`, `424 Failed Dependency`, etc.) and let the user retry. Do **not** introduce non-OCC fallbacks, compensating writes, or "force-finish" paths to keep the two sides in lockstep.
 
+**Torrent-client rules stay in the client adapter** (`TransmissionManager.Transmission`, `TransmissionManager.Api/Services/Transmission/`), since another client may come: which strings are valid torrent ids, how leniently a requested id is read and which ids name the same torrent are decided there, and a handler asks it rather than comparing ids itself. `NOCASE` on the catalog's `HashString` serves search and uniqueness, not torrent identity.
+
 ### Web app
 
 **Supported browsers are Chromium, the five latest versions.** Firefox and Safari behaviour is not a release criterion, and a feature may rely on Chromium-specific rendering.
@@ -163,6 +165,8 @@ Static classes that are *not* extension classes (e.g. constants holders like `Pa
 ### Testing
 
 **NUnit 4.** A fixture takes `[Parallelizable(ParallelScope.All)]` only when its tests share no mutable state: NUnit runs all of a fixture's tests on one instance, so its fields and `[OneTimeSetUp]` resources are shared. Otherwise use `ParallelScope.Self`. Shared utilities in `TransmissionManager.BaseTests` (`FakeHttpMessageHandler`, `FakeOptionsMonitor<T>`). Integration tests use `WebApplicationFactory<Program>` with fake HTTP handlers; `TestWebApplicationFactory` composes on top of production DI via `ConfigureDbContext<AppDbContext>` (overriding only the SQLite connection).
+
+**Gotcha — an unmapped request to the `FakeHttpMessageHandler` standing in for Transmission fails the call, not the test.** `TransmissionClient` rethrows any exception but a cancellation as `HttpRequestException`, so the API handles it as a Transmission failure — as little as a warning in a successful refresh's `message` — and a test that relies on the request map to forbid a call passes with the call made. Pin such a call through the response instead, e.g. `message` being null, or stage the test in `TorrentMutationInterleavingTests`, whose fake Transmission logs each call it answers.
 
 **Test method names are three-part: `WhatMethod_OnWhatCondition_DoesWhat`** (e.g. `GetCountAsync_WhenCalledWithFilter_ReturnsMatchingCount`, `AddTorrentAsync_WhenSourceUriExists_ReturnsConflictResponse`). The condition segment is mandatory even when terse; keep it in the middle.
 
