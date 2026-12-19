@@ -602,4 +602,17 @@ internal sealed class TorrentWebPageClientTests
             Assert.That(outcome.Error, Does.Not.Contain("did not deliver")); // not a timed out body read
         }
     }
+
+    [Test]
+    public async Task FindMagnetUriAsync_WhenBodyCannotBeDecoded_ReturnsRetrievalFailed()
+    {
+        using var handler = new UndecodableBodyHttpMessageHandler();
+        using var httpClient = new HttpClient(handler);
+
+        var outcome = await CreateClient(httpClient, TimeSpan.FromMinutes(1))
+            .FindMagnetUriAsync(_webPageUri)
+            .ConfigureAwait(false);
+
+        Assert.That(outcome.Result, Is.EqualTo(MagnetSearchResult.RetrievalFailed));
+    }
 }
