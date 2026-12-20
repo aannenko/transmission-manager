@@ -5,7 +5,7 @@ ARG BINARY_VERSION
 WORKDIR /source
 
 # Copy everything and publish the app
-COPY Directory.Build.props Directory.Packages.props .editorconfig ./
+COPY Directory.Build.props Directory.Packages.props .editorconfig global.json ./
 COPY TransmissionManager.Database/. TransmissionManager.Database/
 COPY TransmissionManager.Http/. TransmissionManager.Http/
 COPY TransmissionManager.TorrentSources/. TransmissionManager.TorrentSources/

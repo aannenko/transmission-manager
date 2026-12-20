@@ -8,13 +8,13 @@
 
 ## Build, Test, and Lint
 
-.NET 11 solution; central package management via `Directory.Packages.props`. The SDK is chosen by the root `global.json`, which CI's `setup-dotnet` reads; the Dockerfiles build from `src/` and cannot see it, so their `sdk` / `runtime-deps` tags carry the same .NET major by hand. Solution files: `TransmissionManager.slnx` (full repo), `TransmissionManager.Api.slnx`, `TransmissionManager.Web.slnx` (scoped). No separate lint command — `AnalysisLevel: latest-all` runs the Roslyn analyzers at build time; `EnforceCodeStyleInBuild` also includes `.editorconfig` code-style rules configured as warnings or errors, while `suggestion` rules remain editor-only.
+.NET 11 solution; central package management via `Directory.Packages.props`. **Run `dotnet` from `src/`:** the host looks for `src/global.json` only from the current directory upward, so from the repository root it silently takes the newest installed SDK. CI's build jobs default to `working-directory: src` (a step that sets its own `working-directory` names it from the root), their `setup-dotnet` reads the file, and both Dockerfiles copy it, so an `sdk` image below its floor fails to build — raise the floor only once MCR's `sdk:11.0` tag ships that SDK; the `sdk` / `runtime-deps` tags still carry the .NET major by hand. Solution files: `TransmissionManager.slnx` (full repo), `TransmissionManager.Api.slnx`, `TransmissionManager.Web.slnx` (scoped). No separate lint command — `AnalysisLevel: latest-all` runs the Roslyn analyzers at build time; `EnforceCodeStyleInBuild` also includes `.editorconfig` code-style rules configured as warnings or errors, while `suggestion` rules remain editor-only.
 
 Non-obvious `dotnet test` filter shapes — NUnit's adapter has no `ClassName` property, so match on `FullyQualifiedName`:
 
 ```shell
-dotnet test src/TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrentTests"
-dotnet test src/TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrentAsync_WhenSourceUriIsNew_AddsTorrentToTransmissionAndDb"
+dotnet test TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrentTests"
+dotnet test TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrentAsync_WhenSourceUriIsNew_AddsTorrentToTransmissionAndDb"
 ```
 
 CI in the form of GitHub Actions lives in `.github/workflows/`. **A push is not finished until its runs are** — watch them (`gh run watch <id> --exit-status`) and report what they said.

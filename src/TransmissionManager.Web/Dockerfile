@@ -4,7 +4,7 @@ ARG BINARY_VERSION
 WORKDIR /source
 
 # Copy everything and publish the app
-COPY Directory.Build.props Directory.Packages.props .editorconfig ./
+COPY Directory.Build.props Directory.Packages.props .editorconfig global.json ./
 COPY TransmissionManager.Api.Common/. TransmissionManager.Api.Common/
 COPY TransmissionManager.Web/. TransmissionManager.Web/
 RUN apt update \
