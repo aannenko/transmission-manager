@@ -317,10 +317,11 @@ internal sealed class TorrentJsonPointerClientTests
         }
     }
 
-    [Test]
-    public async Task FindMagnetUriAsync_WhenBodyCannotBeDecoded_ReturnsRetrievalFailed()
+    [TestCase("zstd")]
+    [TestCase("br")]
+    public async Task FindMagnetUriAsync_WhenBodyCannotBeDecoded_ReturnsRetrievalFailed(string contentCoding)
     {
-        using var handler = new UndecodableBodyHttpMessageHandler();
+        using var handler = new UndecodableBodyHttpMessageHandler(contentCoding);
         using var httpClient = new HttpClient(handler);
 
         var outcome = await CreateClient(httpClient, TimeSpan.FromMinutes(1))

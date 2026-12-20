@@ -98,8 +98,8 @@ public sealed class TorrentWebPageClient(
         catch (Exception e) when (e // OperationCanceledException is not caught and should propagate
             is HttpRequestException
             or IOException // a connection dropped mid-body arrives as HttpIOException, not HttpRequestException
-            or InvalidDataException // a body its Content-Encoding cannot decode, e.g. a truncated zstd frame
-            or ExecutionRejectedException) // Polly: attempt/total timeout, open circuit, rate limiter
+            or ExecutionRejectedException // Polly: attempt/total timeout, open circuit, rate limiter
+            || e.IsUndecodableContent())
         {
             // The message can quote what the server sent, so it is the source's text, not ours.
             return MagnetSearchOutcome.Failure(

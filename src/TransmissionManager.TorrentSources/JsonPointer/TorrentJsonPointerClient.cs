@@ -102,9 +102,9 @@ public sealed class TorrentJsonPointerClient(
         catch (Exception e) when (e // OperationCanceledException is not caught and should propagate
             is HttpRequestException
             or IOException // a connection dropped mid-body arrives as HttpIOException, not HttpRequestException
-            or InvalidDataException // a body its Content-Encoding cannot decode, e.g. a truncated zstd frame
             or ExecutionRejectedException // Polly: attempt/total timeout, open circuit, rate limiter
-            or JsonException) // the response is not the JSON document the source promised
+            or JsonException // the response is not the JSON document the source promised
+            || e.IsUndecodableContent())
         {
             // The message can quote what the server sent, so it is the source's text, not ours.
             return MagnetSearchOutcome.Failure(
