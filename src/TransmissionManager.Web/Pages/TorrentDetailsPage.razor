@@ -41,7 +41,7 @@
         <div class="form-input">@(RefreshDate?.ToServerTimeString() ?? string.Empty)</div>
     </div>
 
-    <EditForm Model="this" OnValidSubmit="UpdateTorrentAsync">
+    <EditForm Model="this" OnValidSubmit="UpdateTorrentAsync" OnInvalidSubmit="ShowInvalidSubmitMessage">
         <DataAnnotationsValidator />
 
         <div>
@@ -253,6 +253,16 @@
             default:
                 break;
         }
+    }
+
+    private void ShowInvalidSubmitMessage(EditContext editContext)
+    {
+        if (IsBusy)
+            return;
+
+        Message = editContext.IsValidationFaulted()
+            ? "Failed to update torrent: the form could not be validated."
+            : string.Empty;
     }
 
     private async Task RefreshTorrentAsync()

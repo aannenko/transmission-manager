@@ -141,8 +141,13 @@
         Message = string.Empty;
 
         _form.Normalize();
-        if (!editContext.Validate())
+        if (!await editContext.ValidateAsync())
+        {
+            if (editContext.IsValidationFaulted())
+                Message = "Failed to add torrent: the form could not be validated.";
+
             return;
+        }
 
         var request = _form.CreateRequest();
         var result = await CallNetworkService(

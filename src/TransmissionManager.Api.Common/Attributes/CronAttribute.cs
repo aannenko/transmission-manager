@@ -1,6 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
-
-namespace TransmissionManager.Api.Common.Attributes;
+﻿namespace TransmissionManager.Api.Common.Attributes;
 
 /// <summary>
 /// Specifies that a value must be a supported cron expression.
@@ -13,13 +11,12 @@ namespace TransmissionManager.Api.Common.Attributes;
 /// <see langword="null"/> and the empty string are valid; use <c>[Required]</c> to enforce
 /// presence.
 /// </remarks>
-public sealed class CronAttribute : RegularExpressionAttribute
+public sealed class CronAttribute : TimeLimitedRegularExpressionAttribute
 {
     /// <summary>Initializes a validator for five-field cron expressions.</summary>
     public CronAttribute()
         : base(@"^((\*(\d{1,2})?|\d{1,2}(\d{1,2})?|(\d{1,2}-\d{1,2})(\d{1,2})?|((\d{1,2},)+\d{1,2}))\s){4}(\*(\d{1,2})?|\d{1,2}(\d{1,2})?|(\d{1,2}-\d{1,2})(\d{1,2})?|((\d{1,2},)+\d{1,2}))$")
     {
-        MatchTimeoutInMilliseconds = 50;
         ErrorMessage = "Invalid or unsupported cron expression.";
     }
 }

@@ -13,24 +13,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    steps:
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.x'
+    defaults:
+      run:
+        working-directory: src
 
+    steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: src/global.json
+
       - name: Restore API dependencies
-        run: dotnet restore src/TransmissionManager.Api.slnx
+        run: dotnet restore TransmissionManager.Api.slnx
 
       - name: Build API solution
-        run: dotnet build src/TransmissionManager.Api.slnx --no-restore
+        run: dotnet build TransmissionManager.Api.slnx --no-restore
 
       - name: Regenerate compiled EF Core model
         shell: pwsh
-        run: ./src/scripts/Optimize-DbContext.ps1 -NoBuild
+        run: ./scripts/Optimize-DbContext.ps1 -NoBuild
 
       - name: Verify compiled EF Core model is up to date
         shell: pwsh
@@ -44,17 +48,17 @@ jobs:
           }
 
       - name: Run all API tests
-        run: dotnet test src/TransmissionManager.Api.slnx --no-build --verbosity normal
+        run: dotnet test TransmissionManager.Api.slnx --no-build --verbosity normal
 
       - name: Publish API
-        run: dotnet publish src/TransmissionManager.Api -c Release -o published
+        run: dotnet publish TransmissionManager.Api -c Release -o published
 
       - name: Start published API
-        working-directory: ./published
+        working-directory: src/published
         run: ./TransmissionManager.Api &
 
       - name: Wait for published API to start
         run: sleep 5
 
       - name: Health-check published API
-        run: curl localhost:9092/api/v1/torrents
+        run: curl --fail-with-body localhost:9092/api/v1/torrents

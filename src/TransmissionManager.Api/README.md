@@ -9,7 +9,7 @@ The steps outlined below assume you have a Raspberry Pi with [LibreELEC](https:/
 By following these steps, you will set up both Transmission and Transmission Manager API to run in Docker on your Raspberry Pi. Transmission will then save files directly to the Raspberry Pi's storage (an SSD is recommended for optimal performance).
 
 Alternatively, you can adapt the setup to your environment; the steps below serve as a general guideline. At a minimum, you need:
-- A Docker host capable of running `linux/amd64` or `linux/arm64` images.
+- A Docker host capable of running `linux/amd64` (on an x86-64-v2 or newer CPU) or `linux/arm64` images.
 - A Transmission instance reachable from the Docker host and the Transmission Manager API container over the network.
 
 ## Pre-requisites

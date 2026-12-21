@@ -2,6 +2,7 @@
 
 namespace TransmissionManager.Web.Tests.Helpers;
 
+#pragma warning disable BL0016 // JS interop call not guarded with try/catch - counts any call to a member of an IJSRuntime implementation, and this fake's calls to itself never reach JavaScript
 internal sealed class FakeJSRuntime : IJSRuntime
 {
     public Dictionary<string, string?> Storage { get; } = new(StringComparer.Ordinal);
@@ -44,3 +45,4 @@ internal sealed class FakeJSRuntime : IJSRuntime
         return (string)args![0]!;
     }
 }
+#pragma warning restore BL0016

@@ -1,6 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
-
-namespace TransmissionManager.Api.Common.Attributes;
+﻿namespace TransmissionManager.Api.Common.Attributes;
 
 /// <summary>
 /// Specifies that a value must be a regular expression that searches for a magnet link.
@@ -14,12 +12,11 @@ namespace TransmissionManager.Api.Common.Attributes;
 /// <see langword="null"/> and the empty string are valid; use <c>[Required]</c> to enforce
 /// presence.
 /// </remarks>
-public sealed class MagnetRegexAttribute : RegularExpressionAttribute
+public sealed class MagnetRegexAttribute : TimeLimitedRegularExpressionAttribute
 {
     /// <summary>Initializes a validator for regular expressions that match magnet links.</summary>
     public MagnetRegexAttribute() : base(@"^.*magnet:\\\?.+$")
     {
-        MatchTimeoutInMilliseconds = 50;
         ErrorMessage = "Invalid regex for magnet link search.";
     }
 }

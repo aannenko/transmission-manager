@@ -1,6 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
-
-namespace TransmissionManager.Api.Common.Attributes;
+﻿namespace TransmissionManager.Api.Common.Attributes;
 
 /// <summary>
 /// Specifies that a value must be a format string with one or more <c>{0}</c> placeholders.
@@ -13,12 +11,11 @@ namespace TransmissionManager.Api.Common.Attributes;
 /// and is what a source already holding whole magnet links needs.
 /// <see langword="null"/> and the empty string are valid and defer to the configured default.
 /// </remarks>
-public sealed class JsonValueFormatAttribute : RegularExpressionAttribute
+public sealed class JsonValueFormatAttribute : TimeLimitedRegularExpressionAttribute
 {
     /// <summary>Initializes a validator for JSON value formats containing a <c>{0}</c> placeholder.</summary>
     public JsonValueFormatAttribute() : base(@"^[^{}]*(\{0\}[^{}]*)+$")
     {
-        MatchTimeoutInMilliseconds = 50;
         ErrorMessage = "Invalid magnet format - it must contain '{{0}}' and no other braces.";
     }
 }

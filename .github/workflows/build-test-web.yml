@@ -10,23 +10,27 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: src
+
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.x'
-
-      - name: Checkout repository
-        uses: actions/checkout@v7
+          global-json-file: src/global.json
 
       - name: Install wasm-tools workload
         run: dotnet workload install wasm-tools
 
       - name: Restore WEB dependencies
-        run: dotnet restore src/TransmissionManager.Web.slnx
+        run: dotnet restore TransmissionManager.Web.slnx
 
       - name: Build WEB solution
-        run: dotnet build src/TransmissionManager.Web.slnx --no-restore
+        run: dotnet build TransmissionManager.Web.slnx --no-restore
 
       - name: Run all WEB tests
-        run: dotnet test src/TransmissionManager.Web.slnx --no-build --verbosity normal
+        run: dotnet test TransmissionManager.Web.slnx --no-build --verbosity normal

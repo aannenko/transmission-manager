@@ -317,6 +317,20 @@ internal sealed class TorrentJsonPointerClientTests
         }
     }
 
+    [TestCase("zstd")]
+    [TestCase("br")]
+    public async Task FindMagnetUriAsync_WhenBodyCannotBeDecoded_ReturnsRetrievalFailed(string contentCoding)
+    {
+        using var handler = new UndecodableBodyHttpMessageHandler(contentCoding);
+        using var httpClient = new HttpClient(handler);
+
+        var outcome = await CreateClient(httpClient, TimeSpan.FromMinutes(1))
+            .FindMagnetUriAsync(new($"{_documentAddress}{_pointer}"))
+            .ConfigureAwait(false);
+
+        Assert.That(outcome.Result, Is.EqualTo(MagnetSearchResult.RetrievalFailed));
+    }
+
     /// <remarks>
     /// A segment this long could never be compared against a member name, because no name that
     /// long can be held either.

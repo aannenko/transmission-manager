@@ -5,12 +5,17 @@ root = true
 charset = utf-8
 
 # Visual Studio creates these with a UTF-8 BOM and ignores editorconfig's charset when
-# doing so (verified), and `dotnet ef dbcontext optimize` always emits one too. The policy
-# follows the tooling rather than fighting it; everything else stays BOM-free.
+# doing so (verified). The policy follows the tooling rather than fighting it; everything
+# else stays BOM-free.
 # Only *.cs is actually enforced (`dotnet format` ignores the rest); the other rules are
 # a statement of intent.
 [*.{cs,razor,csproj,props,user}]
 charset = utf-8-bom
+
+# `dotnet ef dbcontext optimize` writes these without a BOM, and CI compares its output with
+# the checked-in copy byte for byte.
+[TransmissionManager.Database/DbContextOptimized/*.cs]
+charset = utf-8
 
 # C# files
 [*.cs]

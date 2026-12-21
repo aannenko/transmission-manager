@@ -8,13 +8,13 @@
 
 ## Build, Test, and Lint
 
-.NET 10 solution; central package management via `Directory.Packages.props`. Solution files: `TransmissionManager.slnx` (full repo), `TransmissionManager.Api.slnx`, `TransmissionManager.Web.slnx` (scoped). No separate lint command — `AnalysisLevel: latest-all` runs the Roslyn analyzers at build time; `EnforceCodeStyleInBuild` also includes `.editorconfig` code-style rules configured as warnings or errors, while `suggestion` rules remain editor-only.
+.NET 11 solution; central package management via `Directory.Packages.props`. **Run `dotnet` from `src/`:** the host looks for `src/global.json` only from the current directory upward, so from the repository root it silently takes the newest installed SDK. Both Dockerfiles copy the file as well, so raise its floor only once MCR's `sdk:11.0` image ships that SDK; their .NET image tags name the major by hand. Solution files: `TransmissionManager.slnx` (full repo), `TransmissionManager.Api.slnx`, `TransmissionManager.Web.slnx` (scoped). No separate lint command — `AnalysisLevel: latest-all` runs the Roslyn analyzers at build time; `EnforceCodeStyleInBuild` also includes `.editorconfig` code-style rules configured as warnings or errors, while `suggestion` rules remain editor-only.
 
 Non-obvious `dotnet test` filter shapes — NUnit's adapter has no `ClassName` property, so match on `FullyQualifiedName`:
 
 ```shell
-dotnet test src/TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrentTests"
-dotnet test src/TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrentAsync_WhenSourceUriIsNew_AddsTorrentToTransmissionAndDb"
+dotnet test TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrentTests"
+dotnet test TransmissionManager.slnx --filter "FullyQualifiedName~AddTorrentAsync_WhenSourceUriIsNew_AddsTorrentToTransmissionAndDb"
 ```
 
 CI in the form of GitHub Actions lives in `.github/workflows/`. **A push is not finished until its runs are** — watch them (`gh run watch <id> --exit-status`) and report what they said.
@@ -106,7 +106,7 @@ Prefer extracting stateful or self-contained logic into dedicated classes (handl
 
 ### Compiled EF Core model
 
-`AppDbContext` is wired with `UseModel(AppDbContextModel.Instance)` in `DatabaseServiceCollectionExtensions.cs` against a `dotnet ef dbcontext optimize` output checked in under `src/TransmissionManager.Database/DbContextOptimized/`. That single explicit call is the canonical wiring — it also breaks compilation if the generated file is deleted. Every other consumer (including all tests) relies on auto-discovery via the `[assembly: DbContextModel(typeof(AppDbContext), typeof(AppDbContextModel))]` attribute in `AppDbContextAssemblyAttributes.cs`. `CompiledModelTests` guards auto-discovery from silent regression.
+`AppDbContext` is wired with `UseModel(AppDbContextModel.Instance)` in `DatabaseServiceCollectionExtensions.cs` against a `dotnet ef dbcontext optimize` output checked in under `src/TransmissionManager.Database/DbContextOptimized/`. That single explicit call is the canonical wiring — it also breaks compilation if the generated file is deleted. Every other consumer (including all tests) relies on auto-discovery via the `[assembly: DbContextModel(typeof(AppDbContext), typeof(AppDbContextModel), ProviderName = "Microsoft.EntityFrameworkCore.Sqlite")]` attribute in `AppDbContextAssemblyAttributes.cs`. `CompiledModelTests` guards auto-discovery from silent regression.
 
 Regenerate via `src/scripts/Optimize-DbContext.ps1`. The script accepts `-NoBuild` (CI uses this to reuse the workflow's prior `dotnet build`); `--no-build` is always forwarded to `dotnet ef dbcontext optimize`. CI's "Verify compiled EF Core model is up to date" step fails if the regenerated model differs from the checked-in copy. The `dotnet-ef` version pinned in `src/.config/dotnet-tools.json` and the `Microsoft.EntityFrameworkCore.Design` version pinned in `src/Directory.Packages.props` must be bumped together.
 

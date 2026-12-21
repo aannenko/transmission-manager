@@ -9,11 +9,13 @@ namespace TransmissionManager.Transmission.Tests;
 internal sealed class TransmissionServiceCollectionExtensionsTests
 {
     [Test]
-    public void AddTransmissionServices_WhenOptionsAreValid_ValidatesOnStartWithoutThrowing()
+    public async Task AddTransmissionServices_WhenOptionsAreValid_ValidatesOnStartWithoutThrowing()
     {
         using var provider = CreateProvider(Settings());
 
-        Assert.That(() => provider.GetRequiredService<IStartupValidator>().Validate(), Throws.Nothing);
+        await Assert.ThatAsync(
+            () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(),
+            Throws.Nothing).ConfigureAwait(false);
     }
 
     /// <remarks>
@@ -26,7 +28,7 @@ internal sealed class TransmissionServiceCollectionExtensionsTests
     [TestCase("Transmission:BaseAddress", "ftp://transmission:9091")]
     [TestCase("Transmission:RpcEndpointAddressSuffix", null)]
     [TestCase("Transmission:SessionHeaderName", null)]
-    public void AddTransmissionServices_WhenASettingIsUnusable_ValidationOnStartThrowsNamingIt(
+    public async Task AddTransmissionServices_WhenASettingIsUnusable_ValidationOnStartThrowsNamingIt(
         string key,
         string? value)
     {
@@ -35,10 +37,10 @@ internal sealed class TransmissionServiceCollectionExtensionsTests
 
         using var provider = CreateProvider(settings);
 
-        Assert.That(
-            () => provider.GetRequiredService<IStartupValidator>().Validate(),
+        await Assert.ThatAsync(
+            () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(),
             Throws.TypeOf<OptionsValidationException>()
-                .With.Message.Contains(key.Split(':')[^1]));
+                .With.Message.Contains(key.Split(':')[^1])).ConfigureAwait(false);
     }
 
     [Test]

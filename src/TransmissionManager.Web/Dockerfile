@@ -1,10 +1,10 @@
 # Use SDK image
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS build
 ARG BINARY_VERSION
 WORKDIR /source
 
 # Copy everything and publish the app
-COPY Directory.Build.props Directory.Packages.props .editorconfig ./
+COPY Directory.Build.props Directory.Packages.props .editorconfig global.json ./
 COPY TransmissionManager.Api.Common/. TransmissionManager.Api.Common/
 COPY TransmissionManager.Web/. TransmissionManager.Web/
 RUN apt update \
