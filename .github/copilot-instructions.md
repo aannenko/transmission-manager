@@ -38,6 +38,8 @@ Shared libraries:
 
 ## Key Conventions
 
+**No backward compatibility before v1.0.0.** The owner is the only user, so a change needs no shim for legacy rows, a deployed schema or old API clients; name each break in your report instead.
+
 ### Choosing a pattern
 
 **Where the codebase does one thing two ways, pick the winner and extend it — never add a third.** A new requirement is a reason to finish an existing pattern, not to start one: when half a client's methods return `SomeOutcome` and the rest throw, the way to carry a new error body is to give `SomeOutcome` somewhere to put it, not to add a `SomeException` beside both. Name the concept and find how it is already spelled here before designing.
@@ -52,7 +54,7 @@ Endpoints live under `Actions/{Feature}/{ActionName}/` and combine an `{Action}E
 
 ### Error messages
 
-Every failure answers with an `errors` object keyed by what is at fault rather than a prose `detail` — `EndpointProblems` builds it. A message does not repeat back the id or the body the caller just sent, though it may quote a setting to show which one it means. **Text a server served — a torrent source, or whatever answers at Transmission's address — must go through `RemoteTextUtils.Summarize` before it enters any message a library composes, a framework exception's message included, and a status goes through `RemoteTextUtils.DescribeStatus`, which quotes its code, never its reason phrase** — see that type for why. Options validators are exempt: they answer an operator at startup, not a caller.
+Every failure answers with an `errors` object keyed by what is at fault rather than a prose `detail` — `EndpointProblems` builds it. A message does not repeat back the id or the body the caller just sent, though it may quote a setting to show which one it means. **Text a server served — a torrent source, or whatever answers at Transmission's address, including text stored from an earlier answer — must go through `RemoteTextUtils.Summarize` before it enters any message, a framework exception's message included, unless the client adapter has checked it against the client's own format (as `TransmissionClientWrapper` does a 40-hex hash); a status goes through `RemoteTextUtils.DescribeStatus`, which quotes its code, never its reason phrase** — see that type for why. Options validators are exempt: they answer an operator at startup, not a caller.
 
 ### Keyset pagination (GetPage endpoint)
 
